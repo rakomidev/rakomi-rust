@@ -4,7 +4,7 @@ Rust crates for [Rakomi](https://rakomi.com).
 
 | Crate | What it does |
 |---|---|
-| [`rakomi`](crates/rakomi) | OpenID Connect discovery and JSON Web Key Set retrieval |
+| [`rakomi`](crates/rakomi) | RFC 8414 and OpenID Connect discovery and JSON Web Key Set retrieval |
 | [`rakomi-sdk`](crates/rakomi-sdk) | Re-exports `rakomi`; nothing of its own yet |
 
 ```rust,no_run
