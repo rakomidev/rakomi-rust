@@ -12,10 +12,14 @@ rakomi-sdk = "0.1"
 ```
 
 ```rust,no_run
-let discovery = rakomi_sdk::discover("https://api.rakomi.com")?;
+let discovery = rakomi_sdk::discover("https://api.rakomi.com/t/tn_…")?;
 println!("issuer: {}", discovery.metadata.issuer);
 # Ok::<(), rakomi_sdk::Error>(())
 ```
+
+`issuer` is the issuer of the environment whose tokens you accept, exactly as its tokens carry it in `iss`.
+There is no default: `https://api.rakomi.com` on its own is the issuer of the Rakomi platform, not of your
+tenant, and its keys never verify your tokens.
 
 ## Status
 

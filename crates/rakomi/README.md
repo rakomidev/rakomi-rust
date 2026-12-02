@@ -9,11 +9,15 @@ rakomi = "0.1"
 ```
 
 ```rust,no_run
-let discovery = rakomi::discover("https://api.rakomi.com")?;
+let discovery = rakomi::discover("https://api.rakomi.com/t/tn_…")?;
 println!("token endpoint: {:?}", discovery.metadata.token_endpoint);
 println!("{} signing keys", discovery.jwks.keys.len());
 # Ok::<(), rakomi::Error>(())
 ```
+
+`issuer` is the issuer of the environment whose tokens you accept, exactly as its tokens carry it in `iss`.
+There is no default: `https://api.rakomi.com` on its own is the issuer of the Rakomi platform, not of your
+tenant, and its keys never verify your tokens.
 
 `discover(issuer)` is blocking. It fetches `{issuer}/.well-known/openid-configuration`, then the key set
 named by its `jwks_uri`, and returns an error when:
