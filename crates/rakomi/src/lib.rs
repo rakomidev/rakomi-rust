@@ -1,24 +1,39 @@
-//! OpenID Connect discovery and JWKS retrieval.
+//! Authorization server metadata discovery and JWKS retrieval.
 //!
-//! [`discover`] fetches an OpenID Provider's configuration from
-//! `{issuer}/.well-known/openid-configuration`, checks it, and then fetches the JSON Web Key Set the
-//! configuration names in `jwks_uri`.
+//! [`discover`] reads the issuer's configuration from the first of these that can be fetched and
+//! read:
+//!
+//! 1. OAuth 2.0 Authorization Server Metadata (RFC 8414, section 3.1), with the well-known segment
+//!    between the host and the issuer's path:
+//!    `https://host/.well-known/oauth-authorization-server/t/x` for the issuer `https://host/t/x`;
+//! 2. OpenID Connect Discovery 1.0, section 4, with the segment appended:
+//!    `https://host/t/x/.well-known/openid-configuration`.
+//!
+//! A configuration that is read must pass the checks below, or discovery stops without trying the
+//! next URL. Then it fetches the JSON Web Key Set the configuration names in `jwks_uri`.
 //!
 //! The checks applied:
 //!
 //! - the issuer and every endpoint URL in the configuration use `https`;
 //! - the issuer has no query and no fragment;
 //! - the `issuer` value in the configuration is exactly the issuer you asked for
-//!   (OpenID Connect Discovery 1.0, section 4.3);
-//! - the fields that specification requires are present and non-empty, and `token_endpoint` is
-//!   present when the provider supports a response type that includes `code`;
+//!   (RFC 8414, section 3.3; OpenID Connect Discovery 1.0, section 4.3);
+//! - the required fields are present and non-empty: `issuer`, `authorization_endpoint`,
+//!   `jwks_uri` and `response_types_supported`, and in an OpenID Connect configuration also
+//!   `subject_types_supported` and `id_token_signing_alg_values_supported` (empty when RFC 8414
+//!   metadata does not publish them); `token_endpoint` is required when the provider supports a
+//!   response type that includes `code`;
 //! - the key set holds at least one key, and every key has a `kty`;
 //! - each request has a timeout, follows no redirects and reads at most 1 MiB.
 //!
 //! This crate does not verify tokens.
 //!
+//! For Rakomi, `issuer` is the issuer of the environment whose tokens you accept, exactly as its
+//! tokens carry it in `iss`. There is no default: `https://api.rakomi.com` on its own is the issuer of
+//! the Rakomi platform, not of your tenant, and its keys never verify your tokens.
+//!
 //! ```no_run
-//! let discovery = rakomi::discover("https://api.rakomi.com")?;
+//! let discovery = rakomi::discover("https://api.rakomi.com/t/tn_…")?;
 //! println!("token endpoint: {:?}", discovery.metadata.token_endpoint);
 //! println!("{} signing keys", discovery.jwks.keys.len());
 //! # Ok::<(), rakomi::Error>(())
@@ -41,6 +56,8 @@ pub const MAX_BODY_BYTES: u64 = 1024 * 1024;
 
 const WELL_KNOWN_PATH: &str = "/.well-known/openid-configuration";
 
+const AUTHORIZATION_SERVER_WELL_KNOWN_PATH: &str = "/.well-known/oauth-authorization-server";
+
 /// The result of [`discover`]: the provider configuration and its key set.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Discovery {
@@ -50,7 +67,8 @@ pub struct Discovery {
     pub jwks: Jwks,
 }
 
-/// OpenID Provider configuration (OpenID Connect Discovery 1.0, section 3).
+/// Authorization server configuration: OAuth 2.0 Authorization Server Metadata (RFC 8414,
+/// section 2) or OpenID Provider metadata (OpenID Connect Discovery 1.0, section 3).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProviderMetadata {
     /// The issuer identifier.
@@ -69,9 +87,9 @@ pub struct ProviderMetadata {
     pub end_session_endpoint: Option<String>,
     /// Supported `response_type` values.
     pub response_types_supported: Vec<String>,
-    /// Supported subject identifier types.
+    /// Supported subject identifier types; empty when RFC 8414 metadata does not publish them.
     pub subject_types_supported: Vec<String>,
-    /// Supported ID token signing algorithms.
+    /// Supported ID token signing algorithms; empty when RFC 8414 metadata does not publish them.
     pub id_token_signing_alg_values_supported: Vec<String>,
     /// Supported scopes.
     pub scopes_supported: Option<Vec<String>>,
@@ -100,8 +118,13 @@ struct RawMetadata {
 }
 
 impl ProviderMetadata {
-    /// Parses and checks a provider configuration document that was published for `expected_issuer`.
+    /// Parses and checks an OpenID Connect provider configuration document that was published for
+    /// `expected_issuer`.
     pub fn from_json(expected_issuer: &str, body: &str) -> Result<Self, Error> {
+        Self::parse(expected_issuer, body, true)
+    }
+
+    fn parse(expected_issuer: &str, body: &str, openid_configuration: bool) -> Result<Self, Error> {
         validate_issuer(expected_issuer)?;
         let raw: RawMetadata = serde_json::from_str(body).map_err(|e| Error::Json {
             document: Document::Configuration,
@@ -120,12 +143,22 @@ impl ProviderMetadata {
         let jwks_uri = required_string(raw.jwks_uri, "jwks_uri")?;
         let response_types_supported =
             required_list(raw.response_types_supported, "response_types_supported")?;
-        let subject_types_supported =
-            required_list(raw.subject_types_supported, "subject_types_supported")?;
-        let id_token_signing_alg_values_supported = required_list(
-            raw.id_token_signing_alg_values_supported,
-            "id_token_signing_alg_values_supported",
-        )?;
+        let (subject_types_supported, id_token_signing_alg_values_supported) =
+            if openid_configuration {
+                (
+                    required_list(raw.subject_types_supported, "subject_types_supported")?,
+                    required_list(
+                        raw.id_token_signing_alg_values_supported,
+                        "id_token_signing_alg_values_supported",
+                    )?,
+                )
+            } else {
+                (
+                    raw.subject_types_supported.unwrap_or_default(),
+                    raw.id_token_signing_alg_values_supported
+                        .unwrap_or_default(),
+                )
+            };
 
         let needs_token_endpoint = response_types_supported
             .iter()
@@ -219,7 +252,7 @@ pub fn discover(issuer: &str) -> Result<Discovery, Error> {
 
 /// Like [`discover`], with a timeout of your choice for each request.
 pub fn discover_with_timeout(issuer: &str, timeout: Duration) -> Result<Discovery, Error> {
-    let config_url = configuration_url(issuer)?;
+    validate_issuer(issuer)?;
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
@@ -228,14 +261,77 @@ pub fn discover_with_timeout(issuer: &str, timeout: Duration) -> Result<Discover
         .build()
         .into();
 
-    let body = fetch(&agent, &config_url)?;
-    let metadata = ProviderMetadata::from_json(issuer, &body)?;
-    let body = fetch(&agent, &metadata.jwks_uri)?;
+    discover_using(issuer, |url| fetch(&agent, url))
+}
+
+/// Runs discovery with `fetch` as the transport: the configuration from the first discovery URL
+/// that can be fetched and read, then its key set.
+fn discover_using(
+    issuer: &str,
+    mut fetch: impl FnMut(&str) -> Result<String, Error>,
+) -> Result<Discovery, Error> {
+    let mut last_error = None;
+    let mut last_not_found = None;
+    let mut found = None;
+    for (url, openid_configuration) in discovery_urls(issuer)?.into_iter().zip([false, true]) {
+        let parsed = fetch(&url)
+            .and_then(|body| ProviderMetadata::parse(issuer, &body, openid_configuration));
+        match parsed {
+            Ok(metadata) => {
+                found = Some(metadata);
+                break;
+            }
+            Err(err) if is_not_found(&err) => last_not_found = Some(err),
+            Err(err @ (Error::Http { .. } | Error::UnexpectedStatus { .. })) => {
+                last_error = Some(err)
+            }
+            Err(
+                err @ Error::Json {
+                    document: Document::Configuration,
+                    ..
+                },
+            ) => last_error = Some(err),
+            Err(err) => return Err(err),
+        }
+    }
+    let Some(metadata) = found else {
+        return Err(last_error
+            .or(last_not_found)
+            .expect("discovery tries at least one URL"));
+    };
+    let body = fetch(&metadata.jwks_uri)?;
     let jwks = Jwks::from_json(&body)?;
     Ok(Discovery { metadata, jwks })
 }
 
-/// The URL of the configuration document of `issuer`.
+/// The discovery URLs of `issuer`, in the order [`discover`] tries them: RFC 8414 metadata, then
+/// the OpenID Connect configuration.
+fn discovery_urls(issuer: &str) -> Result<[String; 2], Error> {
+    validate_issuer(issuer)?;
+    let trimmed = issuer.trim_end_matches('/');
+    let authority_start = "https://".len();
+    let path_start = trimmed[authority_start..]
+        .find('/')
+        .map_or(trimmed.len(), |i| authority_start + i);
+    let (origin, path) = trimmed.split_at(path_start);
+    Ok([
+        format!("{origin}{AUTHORIZATION_SERVER_WELL_KNOWN_PATH}{path}"),
+        format!("{trimmed}{WELL_KNOWN_PATH}"),
+    ])
+}
+
+fn is_not_found(err: &Error) -> bool {
+    match err {
+        Error::UnexpectedStatus { status, .. } => *status == 404,
+        Error::Http { source, .. } => matches!(
+            source.downcast_ref::<ureq::Error>(),
+            Some(ureq::Error::StatusCode(404))
+        ),
+        _ => false,
+    }
+}
+
+/// The URL of the OpenID Connect configuration document of `issuer`.
 pub fn configuration_url(issuer: &str) -> Result<String, Error> {
     validate_issuer(issuer)?;
     Ok(format!(
@@ -599,5 +695,187 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    const AS_URL: &str = "https://auth.example.com/.well-known/oauth-authorization-server";
+    const OIDC_URL: &str = "https://auth.example.com/.well-known/openid-configuration";
+    const JWKS_URL: &str = "https://auth.example.com/.well-known/jwks.json";
+
+    fn as_metadata(issuer: &str) -> Value {
+        let mut v = metadata();
+        v["issuer"] = json!(issuer);
+        let obj = v.as_object_mut().unwrap();
+        obj.remove("subject_types_supported");
+        obj.remove("id_token_signing_alg_values_supported");
+        v
+    }
+
+    fn key_set() -> String {
+        json!({"keys": [{"kty": "RSA", "n": "abc", "e": "AQAB"}]}).to_string()
+    }
+
+    fn not_found(url: &str) -> Error {
+        Error::Http {
+            url: url.to_owned(),
+            source: Box::new(ureq::Error::StatusCode(404)),
+        }
+    }
+
+    /// Runs discovery against `routes`; a URL without a route answers 404.
+    fn run(
+        issuer: &str,
+        routes: Vec<(&str, Result<String, Error>)>,
+    ) -> (Result<Discovery, Error>, Vec<String>) {
+        let mut routes: Vec<(String, Option<Result<String, Error>>)> = routes
+            .into_iter()
+            .map(|(u, r)| (u.to_owned(), Some(r)))
+            .collect();
+        let mut requested = Vec::new();
+        let result = discover_using(issuer, |url| {
+            requested.push(url.to_owned());
+            routes
+                .iter_mut()
+                .find(|(u, _)| u == url)
+                .and_then(|(_, r)| r.take())
+                .unwrap_or_else(|| Err(not_found(url)))
+        });
+        (result, requested)
+    }
+
+    #[test]
+    fn builds_discovery_urls() {
+        assert_eq!(
+            discovery_urls("https://auth.example.com/t/tn_x").unwrap(),
+            [
+                "https://auth.example.com/.well-known/oauth-authorization-server/t/tn_x",
+                "https://auth.example.com/t/tn_x/.well-known/openid-configuration",
+            ]
+        );
+        assert_eq!(
+            discovery_urls("https://auth.example.com/t/tn_x/").unwrap(),
+            discovery_urls("https://auth.example.com/t/tn_x").unwrap()
+        );
+        assert_eq!(
+            discovery_urls("https://auth.example.com:8443").unwrap(),
+            [
+                "https://auth.example.com:8443/.well-known/oauth-authorization-server",
+                "https://auth.example.com:8443/.well-known/openid-configuration",
+            ]
+        );
+        assert!(discovery_urls("http://auth.example.com").is_err());
+    }
+
+    #[test]
+    fn uses_authorization_server_metadata_first() {
+        let issuer = "https://auth.example.com/t/tn_x";
+        let as_url = format!("{AS_URL}/t/tn_x");
+        let (result, requested) = run(
+            issuer,
+            vec![
+                (&as_url, Ok(as_metadata(issuer).to_string())),
+                (JWKS_URL, Ok(key_set())),
+            ],
+        );
+        let discovery = result.unwrap();
+        assert_eq!(discovery.metadata.issuer, issuer);
+        assert!(discovery.metadata.subject_types_supported.is_empty());
+        assert_eq!(requested, [as_url.as_str(), JWKS_URL]);
+    }
+
+    #[test]
+    fn authorization_server_metadata_needs_its_required_fields() {
+        let mut v = as_metadata(ISSUER);
+        v.as_object_mut()
+            .unwrap()
+            .remove("response_types_supported");
+        let (result, requested) = run(
+            ISSUER,
+            vec![
+                (AS_URL, Ok(v.to_string())),
+                (OIDC_URL, Ok(metadata().to_string())),
+            ],
+        );
+        assert!(matches!(
+            result,
+            Err(Error::MissingField {
+                field: "response_types_supported",
+                ..
+            })
+        ));
+        assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn falls_back_to_openid_configuration_after_a_failure() {
+        let failures = [
+            Err(Error::UnexpectedStatus {
+                url: AS_URL.to_owned(),
+                status: 500,
+            }),
+            Ok("<html>".to_owned()),
+            Err(Error::Http {
+                url: AS_URL.to_owned(),
+                source: "connection reset".into(),
+            }),
+        ];
+        for failure in failures {
+            let (result, requested) = run(
+                ISSUER,
+                vec![
+                    (AS_URL, failure),
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (JWKS_URL, Ok(key_set())),
+                ],
+            );
+            assert_eq!(result.unwrap().metadata.issuer, ISSUER);
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+    }
+
+    #[test]
+    fn metadata_of_another_issuer_stops_discovery() {
+        for other in ["https://evil.example.com", "https://auth.example.com/"] {
+            let (result, requested) = run(
+                ISSUER,
+                vec![
+                    (AS_URL, Ok(as_metadata(other).to_string())),
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (JWKS_URL, Ok(key_set())),
+                ],
+            );
+            assert!(
+                matches!(result, Err(Error::IssuerMismatch { .. })),
+                "{other}"
+            );
+            assert_eq!(requested, [AS_URL]);
+        }
+    }
+
+    #[test]
+    fn reports_the_last_failure_other_than_not_found() {
+        let (result, _) = run(
+            ISSUER,
+            vec![(
+                AS_URL,
+                Err(Error::UnexpectedStatus {
+                    url: AS_URL.to_owned(),
+                    status: 503,
+                }),
+            )],
+        );
+        assert!(matches!(
+            result,
+            Err(Error::UnexpectedStatus { status: 503, .. })
+        ));
+    }
+
+    #[test]
+    fn no_discovery_document() {
+        let (result, requested) = run(ISSUER, vec![]);
+        match result {
+            Err(err) => assert!(is_not_found(&err), "{err:?}"),
+            Ok(_) => panic!("discovered without a document"),
+        }
+        assert_eq!(requested, [AS_URL, OIDC_URL]);
     }
 }
