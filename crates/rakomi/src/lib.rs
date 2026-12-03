@@ -1523,6 +1523,8 @@ mod tests {
             "http://auth.example.com/x",
             "http://localhost.:3001/x",
             "http://[0:0:0:0:0:0:0:1]/x",
+            "http://127.0.0.1.evil.com/x",
+            "http://[::ffff:127.0.0.1]/x",
         ] {
             let mut v = as_metadata(issuer);
             v["userinfo_endpoint"] = json!(url);
@@ -1549,7 +1551,14 @@ mod tests {
 
     #[test]
     fn issuers_that_only_look_local_make_no_request() {
-        for issuer in ["http://localhost.:3001", "http://::1", "http://127.0.0.2"] {
+        for issuer in [
+            "http://localhost.:3001",
+            "http://::1",
+            "http://127.0.0.2",
+            "http://127.0.0.1.evil.com",
+            "http://[::ffff:127.0.0.1]",
+            "http://[::ffff:127.0.0.1]:3001",
+        ] {
             let (result, requested) = run(issuer, vec![]);
             assert!(
                 matches!(result, Err(Error::InvalidIssuer(_))),
