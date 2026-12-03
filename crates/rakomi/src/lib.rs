@@ -405,12 +405,7 @@ fn key_set_request_failed(err: Error) -> Error {
     match err {
         Error::Http { source, .. } => Error::KeySetRequest {
             status: None,
-            source: Some(match source.downcast_ref::<ureq::Error>() {
-                // These two ureq errors repeat the URL they refused.
-                Some(ureq::Error::BadUri(_)) => "the URL is not valid".into(),
-                Some(ureq::Error::RequireHttpsOnly(_)) => "the URL is not https".into(),
-                _ => source,
-            }),
+            source: Some(without_url(source)),
         },
         Error::UnexpectedStatus { status, .. } => Error::KeySetRequest {
             status: Some(status),
@@ -530,14 +525,31 @@ fn is_acceptable_url(url: &str, loopback_issuer: bool) -> bool {
     }
 }
 
-fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
-    let failed = |e: ureq::Error| match e {
+/// A failed request as an [`Error`]. The URL is kept in `url`, which the message shows cut and
+/// escaped; ureq errors that would repeat it in full get a plain reason instead.
+fn request_failed(url: &str, e: ureq::Error) -> Error {
+    match e {
         ureq::Error::Timeout(_) => Error::Timeout,
         e => Error::Http {
             url: url.to_owned(),
-            source: Box::new(e),
+            source: without_url(Box::new(e)),
         },
-    };
+    }
+}
+
+/// `source`, or a plain reason when it is a ureq error that repeats the URL it refused.
+fn without_url(
+    source: Box<dyn std::error::Error + Send + Sync>,
+) -> Box<dyn std::error::Error + Send + Sync> {
+    match source.downcast_ref::<ureq::Error>() {
+        Some(ureq::Error::BadUri(_)) => "the URL is not valid".into(),
+        Some(ureq::Error::RequireHttpsOnly(_)) => "the URL is not https".into(),
+        _ => source,
+    }
+}
+
+fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
+    let failed = |e: ureq::Error| request_failed(url, e);
     let mut response = agent
         .get(url)
         .header("Accept", "application/json")
@@ -1484,6 +1496,29 @@ mod tests {
             assert!(!shown.contains("jwks.json"), "{shown}");
             assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
         }
+    }
+
+    #[test]
+    fn a_failed_request_shows_its_url_cut_and_escaped_only() {
+        let issuer = format!("https://auth.example.com/{}", "a".repeat(200));
+        let url = discovery_urls(&issuer).unwrap()[0].clone();
+        for e in [
+            ureq::Error::BadUri(format!("{url} is missing host")),
+            ureq::Error::RequireHttpsOnly(url.clone()),
+            ureq::Error::ConnectionFailed,
+        ] {
+            let err = request_failed(&url, e);
+            assert!(matches!(err, Error::Http { .. }), "{err:?}");
+            let shown = chain(&err);
+            assert!(!shown.contains(&url), "{shown}");
+            assert!(!shown.contains(&"a".repeat(81)), "{shown}");
+            assert!(shown.contains(&super::shown(&url)), "{shown}");
+            assert!(shown.contains('…'), "{shown}");
+        }
+        assert!(matches!(
+            request_failed(&url, ureq::Error::Timeout(ureq::Timeout::Global)),
+            Error::Timeout
+        ));
     }
 
     #[test]
