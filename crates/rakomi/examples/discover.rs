@@ -25,9 +25,7 @@ fn run(issuer: &str) -> Result<(), rakomi::Error> {
     let m = &discovery.metadata;
     println!("issuer:                 {}", m.issuer);
     println!("authorization_endpoint: {}", m.authorization_endpoint);
-    if let Some(token) = &m.token_endpoint {
-        println!("token_endpoint:         {token}");
-    }
+    println!("token_endpoint:         {}", m.token_endpoint);
     println!("jwks_uri:               {}", m.jwks_uri);
     for key in &discovery.jwks.keys {
         println!(
