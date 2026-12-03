@@ -441,9 +441,9 @@ fn discover_using(
 /// read from the configuration, and error messages name such a member, never its value.
 fn key_set_request_failed(err: Error) -> Error {
     match err {
-        Error::Http { source, .. } => Error::KeySetRequest {
+        Error::Http { url, source } => Error::KeySetRequest {
             status: None,
-            source: Some(without_url(source)),
+            source: Some(without_url(&url, source.as_ref())),
         },
         Error::UnexpectedStatus { status, .. } => Error::KeySetRequest {
             status: Some(status),
@@ -470,14 +470,7 @@ fn discovery_urls(issuer: &str) -> Result<[String; 2], Error> {
 }
 
 fn is_not_found(err: &Error) -> bool {
-    match err {
-        Error::UnexpectedStatus { status, .. } => *status == 404,
-        Error::Http { source, .. } => matches!(
-            source.downcast_ref::<ureq::Error>(),
-            Some(ureq::Error::StatusCode(404))
-        ),
-        _ => false,
-    }
+    matches!(err, Error::UnexpectedStatus { status: 404, .. })
 }
 
 /// The URL of the OpenID Connect configuration document of `issuer`.
@@ -564,26 +557,51 @@ fn is_acceptable_url(url: &str, loopback_issuer: bool) -> bool {
 }
 
 /// A failed request as an [`Error`]. The URL is kept in `url`, which the message shows cut and
-/// escaped; ureq errors that would repeat it in full get a plain reason instead.
+/// escaped; the reason never repeats it (see [`without_url`]).
 fn request_failed(url: &str, e: ureq::Error) -> Error {
     match e {
         ureq::Error::Timeout(_) => Error::Timeout,
+        ureq::Error::StatusCode(status) => Error::UnexpectedStatus {
+            url: url.to_owned(),
+            status,
+        },
         e => Error::Http {
             url: url.to_owned(),
-            source: without_url(Box::new(e)),
+            source: without_url(url, &e),
         },
     }
 }
 
-/// `source`, or a plain reason when it is a ureq error that repeats the URL it refused.
+/// The message of `source` as a plain reason that holds no part of `url`, whatever kind of error
+/// it is: the URL, its authority and its host are cut out, so is every other word holding "://",
+/// and the rest is escaped (an error can carry text the server sent).
 fn without_url(
-    source: Box<dyn std::error::Error + Send + Sync>,
+    url: &str,
+    source: &(dyn std::error::Error + 'static),
 ) -> Box<dyn std::error::Error + Send + Sync> {
-    match source.downcast_ref::<ureq::Error>() {
-        Some(ureq::Error::BadUri(_)) => "the URL is not valid".into(),
-        Some(ureq::Error::RequireHttpsOnly(_)) => "the URL is not https".into(),
-        _ => source,
+    let mut text = source.to_string();
+    let authority = url.find("://").map(|i| {
+        let rest = &url[i + 3..];
+        &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())]
+    });
+    let host = authority.map(|a| {
+        let a = &a[a.rfind('@').map_or(0, |i| i + 1)..];
+        match a.rfind(':') {
+            Some(i) if !a.ends_with(']') => &a[..i],
+            _ => a,
+        }
+    });
+    for part in [Some(url), authority, host].into_iter().flatten() {
+        if !part.is_empty() {
+            text = text.replace(part, "<url>");
+        }
     }
+    let text = text
+        .split(' ')
+        .map(|word| if word.contains("://") { "<url>" } else { word })
+        .collect::<Vec<_>>()
+        .join(" ");
+    text.escape_debug().to_string().into()
 }
 
 fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
@@ -697,7 +715,8 @@ pub enum Error {
     Http {
         /// The URL requested.
         url: String,
-        /// The underlying error.
+        /// Why the request failed: the HTTP client's message without any part of the URL,
+        /// escaped.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The server answered with a status other than 200 (a redirect included).
@@ -712,7 +731,8 @@ pub enum Error {
     KeySetRequest {
         /// The status code, when the server answered with a status other than 200.
         status: Option<u16>,
-        /// The underlying error, when the request itself failed.
+        /// Why the request failed, when the request itself failed: the HTTP client's message
+        /// without any part of the URL, escaped.
         source: Option<Box<dyn std::error::Error + Send + Sync>>,
     },
     /// Neither discovery URL serves a document (both answered 404).
@@ -1636,6 +1656,51 @@ mod tests {
     }
 
     #[test]
+    fn a_request_error_of_any_kind_never_repeats_its_url() {
+        let url = "https://keys.attacker.example:8443/k?x=1";
+        let io = |message: String| ureq::Error::Io(std::io::Error::other(message));
+        for e in [
+            io(format!(
+                "certificate not valid for name \"keys.attacker.example\" ({url})"
+            )),
+            io("connect to keys.attacker.example:8443 refused".to_owned()),
+            io("redirected to https://elsewhere.example/".to_owned()),
+            io("header from server: \u{202e}\u{85}\u{2028}\u{7f}\u{9b}".to_owned()),
+        ] {
+            let err = request_failed(url, e);
+            let Error::Http { source, .. } = &err else {
+                panic!("{err:?}");
+            };
+            let reason = source.to_string();
+            assert!(!reason.contains("attacker"), "{reason}");
+            assert!(!reason.contains("://"), "{reason}");
+            for c in UNSAFE_CHARS {
+                assert!(!reason.contains(c), "{reason:?}");
+            }
+
+            let (result, _) = run(
+                ISSUER,
+                vec![
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (
+                        JWKS_URL,
+                        Err(Error::Http {
+                            url: JWKS_URL.to_owned(),
+                            source: Box::new(io(format!("failed for {JWKS_URL}"))),
+                        }),
+                    ),
+                ],
+            );
+            let shown = chain(&result.unwrap_err());
+            assert!(!shown.contains("jwks.json"), "{shown}");
+        }
+        assert!(matches!(
+            request_failed(url, ureq::Error::StatusCode(404)),
+            Error::UnexpectedStatus { status: 404, .. }
+        ));
+    }
+
+    #[test]
     fn a_bad_key_set_never_shows_the_jwks_uri() {
         for body in ["not json", r#"{"keys": []}"#, r#"{"keys": [{}]}"#] {
             let (result, _) = run(
@@ -1775,10 +1840,9 @@ mod tests {
         let result = discover_with_timeout(&issuer, Duration::from_secs(5));
         match result {
             Err(Error::Http { source, .. }) => assert!(
-                matches!(
-                    source.downcast_ref::<ureq::Error>(),
-                    Some(ureq::Error::BodyExceedsLimit(_))
-                ),
+                source
+                    .to_string()
+                    .contains("larger than request limit: 1048576"),
                 "{source:?}"
             ),
             other => panic!("{other:?}"),
