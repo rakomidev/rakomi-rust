@@ -2069,19 +2069,42 @@ mod tests {
     }
 
     /// A loopback server answering each request by its path from `routes` (status 200 and the
-    /// body; 404 for any other path), until `count` requests were served. Returns the port and
-    /// a handle yielding the requested paths.
+    /// body; 404 for any other path), until `count` requests were served or [`SERVE_LIMIT`]
+    /// passed, so a test expecting more requests than it gets fails instead of hanging.
+    /// Returns the port and a handle yielding the requested paths.
     fn serve(
         count: usize,
         routes: Vec<(&'static str, Vec<u8>)>,
     ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        serve_as(count, "application/json", routes)
+    }
+
+    /// How long [`serve`] waits for the requests it expects.
+    const SERVE_LIMIT: Duration = Duration::from_secs(10);
+
+    /// Like [`serve`], answering with `content_type` as the `Content-Type`.
+    fn serve_as(
+        count: usize,
+        content_type: &'static str,
+        routes: Vec<(&'static str, Vec<u8>)>,
+    ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
         let handle = std::thread::spawn(move || {
+            let until = Instant::now() + SERVE_LIMIT;
             let mut paths = Vec::new();
-            for stream in listener.incoming().take(count) {
-                let mut stream = stream.unwrap();
+            while paths.len() < count && Instant::now() < until {
+                let mut stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(e) => panic!("{e}"),
+                };
+                stream.set_nonblocking(false).unwrap();
                 let mut buf = [0u8; 4096];
                 let n = stream.read(&mut buf).unwrap_or(0);
                 let head = String::from_utf8_lossy(&buf[..n]);
@@ -2089,7 +2112,7 @@ mod tests {
                 let response = match routes.iter().find(|(p, _)| *p == path) {
                     Some((_, body)) => {
                         let mut r = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                             body.len()
                         )
                         .into_bytes();
