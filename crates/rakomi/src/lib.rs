@@ -482,8 +482,19 @@ fn discover_using(
             issuer: issuer.to_owned(),
         }));
     };
-    let body = get(&metadata.jwks_uri).map_err(key_set_request_failed)?;
-    let jwks = Jwks::from_json(&body)?;
+    // A key set request that fails once the deadline has passed (another status, a body over the
+    // cap or not a key set) ends discovery with the timeout, as a discovery URL does.
+    let timed_out = |err: Error| {
+        if Instant::now() >= deadline {
+            Error::Timeout
+        } else {
+            err
+        }
+    };
+    let body = get(&metadata.jwks_uri)
+        .map_err(key_set_request_failed)
+        .map_err(timed_out)?;
+    let jwks = Jwks::from_json(&body).map_err(timed_out)?;
     Ok(Discovery { metadata, jwks })
 }
 
@@ -1822,6 +1833,32 @@ mod tests {
                 );
                 assert_eq!(requested.last().map(String::as_str), Some(late));
             }
+        }
+    }
+
+    #[test]
+    fn a_deadline_passed_during_a_key_set_answer_is_the_timeout() {
+        // Whatever failed answer the jwks_uri request still gives once the deadline has passed,
+        // discovery ends with the timeout, not the key set error.
+        let answers: [Answer; 5] = [
+            |url| Err(not_found(url)),
+            |url| {
+                Err(Error::UnexpectedStatus {
+                    url: url.to_owned(),
+                    status: 503,
+                })
+            },
+            |url| Err(not_utf8(url, "body is not valid UTF-8")),
+            |_| Ok("not json".to_owned()),
+            |_| Ok(json!({"keys": []}).to_string()),
+        ];
+        for (i, answer) in answers.into_iter().enumerate() {
+            let (result, requested) = answered_after_the_deadline(JWKS_URL, answer);
+            assert!(
+                matches!(result, Err(Error::Timeout)),
+                "answer {i}: {result:?}"
+            );
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
         }
     }
 
