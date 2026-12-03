@@ -2,6 +2,22 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
+## 0.2.3
+
+Security: error messages never repeat a URL in another letter case or a long or raw parser message.
+
+- Breaking: `Error::Json` carries the parser's message as a plain reason, cut at 80 characters and escaped, for
+  the configuration and the key set alike (the parser can quote a value from the document). The source is no
+  longer a `serde_json::Error` you can downcast.
+- `Error::Http` and `Error::KeySetRequest` cut the requested URL, its authority and its host out of the HTTP
+  client's message in any ASCII letter case (`HTTPS://Keys.Example` as well as `https://keys.example`).
+- Only JSON whitespace (space, tab, line feed, carriage return) may come before the `{` of a configuration that
+  starts as an object; a body opening with other Unicode whitespace (such as U+00A0) is not an object and moves on
+  to the next URL, as in the other Rakomi SDKs.
+- Tests pin that a body that is not valid UTF-8 moves on to the next URL even when it starts as a too deep object
+  or holds an unpaired surrogate escape (the UTF-8 check runs first), that closing brackets before an opening one
+  never hide the depth that follows, and that messages escape unassigned (Cn) and private-use (Co) code points.
+
 ## 0.2.2
 
 Security: error messages never carry raw control characters, and no part of a URL leaks through the HTTP

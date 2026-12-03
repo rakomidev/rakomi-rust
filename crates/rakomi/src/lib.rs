@@ -158,8 +158,12 @@ impl ProviderMetadata {
             // A root object the parser refuses for its depth or for an unpaired surrogate was
             // received as an object, so it stops discovery like any other object that fails a
             // check, whatever else is wrong with it. Any other root is not an object and moves on
-            // to the next URL.
-            return Err(match (body.trim_start().starts_with('{'), refusal) {
+            // to the next URL. Only JSON whitespace (RFC 8259, section 2) may come before the
+            // "{"; a body opening with other Unicode whitespace is not an object.
+            let starts_as_object = body
+                .trim_start_matches([' ', '\t', '\n', '\r'])
+                .starts_with('{');
+            return Err(match (starts_as_object, refusal) {
                 (true, Refusal::TooDeep) => Error::TooDeep,
                 (true, Refusal::UnpairedSurrogate) => Error::UnpairedSurrogate,
                 (false, _) => Error::Json {
@@ -170,7 +174,7 @@ impl ProviderMetadata {
         }
         let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
             document: Document::Configuration,
-            source: Box::new(e),
+            source: parse_reason(&e),
         })?;
         let Value::Object(mut doc) = value else {
             return Err(Error::Json {
@@ -390,13 +394,24 @@ impl Jwks {
     pub fn from_json(body: &str) -> Result<Self, Error> {
         let jwks: Jwks = serde_json::from_str(body).map_err(|e| Error::Json {
             document: Document::KeySet,
-            source: Box::new(e),
+            source: parse_reason(&e),
         })?;
         if jwks.keys.is_empty() {
             return Err(Error::EmptyKeySet);
         }
         Ok(jwks)
     }
+}
+
+/// The parser's message as a plain reason: it can quote a value from the document (`invalid
+/// type: string "…"`), so it is cut at [`SHOWN_CHARS`] characters and escaped like an issuer.
+fn parse_reason(e: &serde_json::Error) -> Box<dyn std::error::Error + Send + Sync> {
+    let text = e.to_string();
+    let mut out: String = text.chars().take(SHOWN_CHARS).collect();
+    if text.chars().count() > SHOWN_CHARS {
+        out.push('…');
+    }
+    out.escape_debug().to_string().into()
 }
 
 /// Fetches and checks the provider configuration of `issuer` and its key set, within
@@ -608,8 +623,9 @@ fn request_failed(url: &str, e: ureq::Error) -> Error {
 }
 
 /// The message of `source` as a plain reason that holds no part of `url`, whatever kind of error
-/// it is: the URL, its authority and its host are cut out, so is every other word holding "://",
-/// and the rest is escaped (an error can carry text the server sent).
+/// it is: the URL, its authority and its host are cut out in any ASCII letter case (schemes and
+/// host names are case-insensitive, and a client may print them lowercased), so is every other
+/// word holding "://", and the rest is escaped (an error can carry text the server sent).
 fn without_url(
     url: &str,
     source: &(dyn std::error::Error + 'static),
@@ -628,7 +644,7 @@ fn without_url(
     });
     for part in [Some(url), authority, host].into_iter().flatten() {
         if !part.is_empty() {
-            text = text.replace(part, "<url>");
+            text = replace_ignoring_ascii_case(&text, part, "<url>");
         }
     }
     let text = text
@@ -637,6 +653,22 @@ fn without_url(
         .collect::<Vec<_>>()
         .join(" ");
     text.escape_debug().to_string().into()
+}
+
+/// `text` with every occurrence of `part`, compared ignoring ASCII letter case, replaced by `with`.
+fn replace_ignoring_ascii_case(text: &str, part: &str, with: &str) -> String {
+    // ASCII lowercasing keeps every byte offset, so positions found in the lowercased copy are
+    // positions in `text`, and they fall on character boundaries because `part` is valid UTF-8.
+    let (haystack, needle) = (text.to_ascii_lowercase(), part.to_ascii_lowercase());
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(found) = haystack[at..].find(&needle) {
+        out.push_str(&text[at..at + found]);
+        out.push_str(with);
+        at += found + needle.len();
+    }
+    out.push_str(&text[at..]);
+    out
 }
 
 fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
@@ -666,8 +698,9 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
 
 /// An issuer, URL or field name as an error message shows it: without user information, at most
 /// [`SHOWN_CHARS`] characters, quoted and escaped. `{:?}` escapes every character Rust does not
-/// count as printable, which covers the Unicode categories Cc, Cf, Zl and Zp (DEL, C1 controls,
-/// NEL, bidirectional controls, U+2028 and U+2029).
+/// count as printable, which covers the Unicode categories Cc, Cf, Cn, Co, Zl and Zp (DEL, C1
+/// controls, NEL, bidirectional controls, unassigned and private-use code points, U+2028 and
+/// U+2029).
 fn shown(value: &str) -> String {
     let stripped;
     let mut value = value;
@@ -746,7 +779,7 @@ pub enum Error {
     Json {
         /// The document.
         document: Document,
-        /// The parse error.
+        /// Why: the parser's message cut at 80 characters and escaped, or a plain reason.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The request failed: connection, TLS or body too large.
@@ -1134,9 +1167,12 @@ mod tests {
     /// raw: DEL, NEL, a C1 control (CSI), RIGHT-TO-LEFT OVERRIDE and LINE SEPARATOR.
     const UNSAFE_CHARS: [char; 5] = ['\u{7f}', '\u{85}', '\u{9b}', '\u{202e}', '\u{2028}'];
 
+    /// An unassigned (Cn) and two private-use (Co) code points: escaped in messages too.
+    const UNASSIGNED_AND_PRIVATE_USE: [char; 3] = ['\u{378}', '\u{e000}', '\u{f0000}'];
+
     #[test]
     fn messages_escape_control_format_and_separator_characters() {
-        for c in UNSAFE_CHARS {
+        for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
             let escaped = format!("\\u{{{:x}}}", c as u32);
 
             let mut v = metadata();
@@ -1529,6 +1565,30 @@ mod tests {
     }
 
     #[test]
+    fn only_json_whitespace_may_come_before_an_object() {
+        for space in ["\u{a0}", "\u{3000}", "\u{2028}", "\u{feff}"] {
+            let (result, requested) = run_as(format!("{space}{}", nested(200)));
+            assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{space:?}");
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+        let (result, requested) = run_as(format!(" \t\r\n{}", nested(200)));
+        assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn closing_brackets_never_hide_the_depth_that_follows() {
+        // The depth counter stops at 0: closing brackets before any opening one cannot lower
+        // it below 0 and so leave room for more than MAX_DEPTH levels after them.
+        for close in ["}", "]"] {
+            let body = format!("{{{}{}", close.repeat(200), "[".repeat(MAX_DEPTH + 1));
+            let (result, requested) = run_as(body);
+            assert!(matches!(result, Err(Error::TooDeep)), "{close}: {result:?}");
+            assert_eq!(requested, [AS_URL]);
+        }
+    }
+
+    #[test]
     fn malformed_json_starting_as_an_object_falls_through() {
         for body in ["{", r#"{"issuer": "#, "{]"] {
             let (result, requested) = run_as(body.to_owned());
@@ -1748,7 +1808,10 @@ mod tests {
             )),
             io("connect to keys.attacker.example:8443 refused".to_owned()),
             io("redirected to https://elsewhere.example/".to_owned()),
-            io("header from server: \u{202e}\u{85}\u{2028}\u{7f}\u{9b}".to_owned()),
+            io(
+                "header from server: \u{202e}\u{85}\u{2028}\u{7f}\u{9b}\u{378}\u{e000}\u{f0000}"
+                    .to_owned(),
+            ),
         ] {
             let err = request_failed(url, e);
             let Error::Http { source, .. } = &err else {
@@ -1757,7 +1820,7 @@ mod tests {
             let reason = source.to_string();
             assert!(!reason.contains("attacker"), "{reason}");
             assert!(!reason.contains("://"), "{reason}");
-            for c in UNSAFE_CHARS {
+            for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
                 assert!(!reason.contains(c), "{reason:?}");
             }
 
@@ -1781,6 +1844,78 @@ mod tests {
             request_failed(url, ureq::Error::StatusCode(404)),
             Error::UnexpectedStatus { status: 404, .. }
         ));
+    }
+
+    #[test]
+    fn a_request_error_never_repeats_its_url_in_another_letter_case() {
+        let io = |message: &str| ureq::Error::Io(std::io::Error::other(message.to_owned()));
+        for (url, message) in [
+            (
+                "https://keys.attacker.example:8443/k",
+                "certificate not valid for name \"KEYS.Attacker.EXAMPLE\"",
+            ),
+            (
+                "HTTPS://Keys.Attacker.Example:8443/K",
+                "connect to keys.attacker.example:8443 refused",
+            ),
+            (
+                "https://Keys.Attacker.Example/k",
+                "failed for HTTPS://KEYS.ATTACKER.EXAMPLE/K",
+            ),
+        ] {
+            let err = request_failed(url, io(message));
+            let Error::Http { source, .. } = &err else {
+                panic!("{err:?}");
+            };
+            let reason = source.to_string();
+            assert!(!reason.to_lowercase().contains("attacker"), "{reason}");
+            assert!(reason.contains("<url>"), "{reason}");
+        }
+        assert_eq!(
+            replace_ignoring_ascii_case("é Host.Ä host HOST", "host", "<h>"),
+            "é <h>.Ä <h> <h>"
+        );
+    }
+
+    #[test]
+    fn a_parser_message_is_cut_and_escaped() {
+        let long = "x".repeat(200);
+        for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
+            for body in [
+                json!({"keys": [{"kty": 5}], "x": 1}).to_string(),
+                json!({"keys": format!("{c}{long}")}).to_string(),
+                json!({"keys": [{"kty": "RSA", "use": [format!("{c}{long}")]}]}).to_string(),
+            ] {
+                let err = Jwks::from_json(&body).unwrap_err();
+                assert!(
+                    matches!(
+                        err,
+                        Error::Json {
+                            document: Document::KeySet,
+                            ..
+                        }
+                    ),
+                    "{err:?}"
+                );
+                let shown = chain(&err);
+                assert!(!shown.contains(c), "{shown:?}");
+                assert!(!shown.contains(&"x".repeat(81)), "{shown}");
+            }
+        }
+        let Error::Json { source, .. } =
+            Jwks::from_json(&json!({"keys": long}).to_string()).unwrap_err()
+        else {
+            unreachable!()
+        };
+        let reason = source.to_string();
+        assert!(reason.starts_with("invalid type: string"), "{reason}");
+        assert!(reason.ends_with('…'), "{reason}");
+        // Escaping turns each quote into a backslash and a quote; count the cut text itself.
+        assert_eq!(
+            reason.replace("\\\"", "\"").chars().count(),
+            SHOWN_CHARS + 1,
+            "{reason}"
+        );
     }
 
     #[test]
@@ -1931,6 +2066,67 @@ mod tests {
             other => panic!("{other:?}"),
         }
         server.join().unwrap();
+    }
+
+    /// A loopback server answering each request by its path from `routes` (status 200 and the
+    /// body; 404 for any other path), until `count` requests were served. Returns the port and
+    /// a handle yielding the requested paths.
+    fn serve(
+        count: usize,
+        routes: Vec<(&'static str, Vec<u8>)>,
+    ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let mut paths = Vec::new();
+            for stream in listener.incoming().take(count) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]);
+                let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+                let response = match routes.iter().find(|(p, _)| *p == path) {
+                    Some((_, body)) => {
+                        let mut r = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        )
+                        .into_bytes();
+                        r.extend_from_slice(body);
+                        r
+                    }
+                    None => {
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .to_vec()
+                    }
+                };
+                let _ = stream.write_all(&response);
+                paths.push(path);
+            }
+            paths
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn a_non_utf8_object_falls_through_even_when_too_deep_or_holding_an_unpaired_surrogate() {
+        // The UTF-8 check runs before the pre-parse scan: a body that is not valid UTF-8 is
+        // unreadable, so discovery moves on to the next URL even when the body starts as an
+        // object that the scan would refuse.
+        let mut deep = b"{\"x\": \"\xff\", \"y\": ".to_vec();
+        deep.extend(std::iter::repeat_n(b'[', 200));
+        let surrogate = b"{\"x\": \"\xff\", \"y\": \"\\ud800\"}".to_vec();
+        for body in [deep, surrogate] {
+            let (port, server) = serve(2, vec![(AUTHORIZATION_SERVER_WELL_KNOWN_PATH, body)]);
+            let result =
+                discover_with_timeout(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5));
+            assert!(matches!(result, Err(Error::Http { .. })), "{result:?}");
+            assert_eq!(
+                server.join().unwrap(),
+                [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
+            );
+        }
     }
 
     #[test]
