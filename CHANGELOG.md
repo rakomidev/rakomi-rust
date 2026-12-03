@@ -2,6 +2,24 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
+## 0.2.2
+
+Security: error messages never carry raw control characters, and no part of a URL leaks through the HTTP
+client's error.
+
+- Breaking: `Error::Http` and `Error::KeySetRequest` carry the HTTP client's message as a plain reason, with
+  the requested URL, its authority, its host and every other word holding `://` cut out, whatever kind of error
+  it is, and escaped. The source is no longer a `ureq::Error` you can downcast. A status error from the client
+  becomes `Error::UnexpectedStatus`.
+- A configuration that starts as a JSON object and nests more than 127 levels deep stops discovery with
+  `Error::TooDeep` even when it is also malformed. The depth is counted before parsing instead of being read
+  from the parser's error text. A deep array still moves on to the next URL.
+- A configuration that starts as a JSON object and holds a `\u` escape of an unpaired UTF-16 surrogate (such as
+  `"\ud800"`) stops discovery with the new `Error::UnpairedSurrogate`, as in the other Rakomi SDKs; it used to move
+  on to the next URL as invalid JSON. A body that is not valid UTF-8 still moves on.
+- Tests pin that every text from the document or the issuer in an error message escapes the Unicode categories
+  Cc, Cf, Zl and Zp (DEL, NEL, C1 controls, bidirectional controls such as U+202E, U+2028 and U+2029).
+
 ## 0.2.1
 
 Security: error messages do not repeat the `jwks_uri` read from the configuration.
