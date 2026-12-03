@@ -384,9 +384,30 @@ fn discover_using(
             issuer: issuer.to_owned(),
         }));
     };
-    let body = get(&metadata.jwks_uri)?;
+    let body = get(&metadata.jwks_uri).map_err(key_set_request_failed)?;
     let jwks = Jwks::from_json(&body)?;
     Ok(Discovery { metadata, jwks })
+}
+
+/// A failed key set request as an error that does not carry the `jwks_uri` value: the URL was
+/// read from the configuration, and error messages name such a member, never its value.
+fn key_set_request_failed(err: Error) -> Error {
+    match err {
+        Error::Http { source, .. } => Error::KeySetRequest {
+            status: None,
+            source: Some(match source.downcast_ref::<ureq::Error>() {
+                // These two ureq errors repeat the URL they refused.
+                Some(ureq::Error::BadUri(_)) => "the URL is not valid".into(),
+                Some(ureq::Error::RequireHttpsOnly(_)) => "the URL is not https".into(),
+                _ => source,
+            }),
+        },
+        Error::UnexpectedStatus { status, .. } => Error::KeySetRequest {
+            status: Some(status),
+            source: None,
+        },
+        other => other,
+    }
 }
 
 /// The discovery URLs of `issuer`, in the order [`discover`] tries them: RFC 8414 metadata, then
@@ -621,6 +642,14 @@ pub enum Error {
         /// The status code.
         status: u16,
     },
+    /// The request for the key set at `jwks_uri` failed. The URL is not repeated: it was read from
+    /// the configuration.
+    KeySetRequest {
+        /// The status code, when the server answered with a status other than 200.
+        status: Option<u16>,
+        /// The underlying error, when the request itself failed.
+        source: Option<Box<dyn std::error::Error + Send + Sync>>,
+    },
     /// Neither discovery URL serves a document (both answered 404).
     NoDocument {
         /// The issuer requested.
@@ -661,6 +690,20 @@ impl fmt::Display for Error {
             Error::UnexpectedStatus { url, status } => {
                 write!(f, "request to {} answered with status {status}", shown(url))
             }
+            Error::KeySetRequest {
+                status: Some(status),
+                ..
+            } => write!(
+                f,
+                "the key set request to the configuration member \"jwks_uri\" answered with status {status}"
+            ),
+            Error::KeySetRequest { source, .. } => {
+                f.write_str("the key set request to the configuration member \"jwks_uri\" failed")?;
+                match source {
+                    Some(source) => write!(f, ": {source}"),
+                    None => Ok(()),
+                }
+            }
             Error::NoDocument { issuer } => {
                 write!(f, "no discovery document found for {}", shown(issuer))
             }
@@ -673,6 +716,10 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Json { source, .. } | Error::Http { source, .. } => Some(source.as_ref()),
+            Error::KeySetRequest {
+                source: Some(source),
+                ..
+            } => Some(source.as_ref()),
             _ => None,
         }
     }
@@ -1322,6 +1369,69 @@ mod tests {
             ],
         );
         assert!(matches!(result, Err(Error::EmptyKeySet)));
+    }
+
+    /// The message of `err` and of every error in its source chain.
+    fn chain(err: &Error) -> String {
+        let mut out = err.to_string();
+        let mut source = std::error::Error::source(err);
+        while let Some(e) = source {
+            out.push_str(&format!(" / {e} / {e:?}"));
+            source = e.source();
+        }
+        out
+    }
+
+    #[test]
+    fn a_key_set_request_failure_never_shows_the_jwks_uri() {
+        let failures = [
+            Error::UnexpectedStatus {
+                url: JWKS_URL.to_owned(),
+                status: 500,
+            },
+            Error::Http {
+                url: JWKS_URL.to_owned(),
+                source: Box::new(ureq::Error::BadUri(format!("{JWKS_URL} is missing host"))),
+            },
+            Error::Http {
+                url: JWKS_URL.to_owned(),
+                source: Box::new(ureq::Error::RequireHttpsOnly(JWKS_URL.to_owned())),
+            },
+            Error::Http {
+                url: JWKS_URL.to_owned(),
+                source: Box::new(ureq::Error::ConnectionFailed),
+            },
+        ];
+        for failure in failures {
+            let (result, requested) = run(
+                ISSUER,
+                vec![
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (JWKS_URL, Err(failure)),
+                ],
+            );
+            let err = result.unwrap_err();
+            assert!(matches!(err, Error::KeySetRequest { .. }), "{err:?}");
+            let shown = chain(&err);
+            assert!(shown.contains("jwks_uri"), "{shown}");
+            assert!(!shown.contains("jwks.json"), "{shown}");
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+    }
+
+    #[test]
+    fn a_bad_key_set_never_shows_the_jwks_uri() {
+        for body in ["not json", r#"{"keys": []}"#, r#"{"keys": [{}]}"#] {
+            let (result, _) = run(
+                ISSUER,
+                vec![
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (JWKS_URL, Ok(body.to_owned())),
+                ],
+            );
+            let shown = chain(&result.unwrap_err());
+            assert!(!shown.contains("jwks.json"), "{body}: {shown}");
+        }
     }
 
     #[test]
