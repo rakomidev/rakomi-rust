@@ -22,7 +22,7 @@ Run the example against an issuer:
 cargo run --example discover -- https://api.rakomi.com/t/tn_…
 ```
 
-Minimum supported Rust version: 1.85. Both crates are at `0.1`; the API may change between `0.x` minor
+Minimum supported Rust version: 1.85. Both crates are at `0.2`; the API may change between `0.x` minor
 versions.
 
 Security reports: see [SECURITY.md](SECURITY.md).

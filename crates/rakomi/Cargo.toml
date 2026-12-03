@@ -1,6 +1,6 @@
 [package]
 name = "rakomi"
-description = "OpenID Connect discovery and JWKS retrieval for Rakomi and other OpenID providers"
+description = "Authorization server metadata discovery (RFC 8414, OpenID Connect) and JWKS retrieval for Rakomi and other providers"
 readme = "README.md"
 keywords = ["openid", "oidc", "oauth", "discovery", "jwks"]
 categories = ["authentication", "web-programming::http-client"]

@@ -1,0 +1,27 @@
+# Changelog
+
+Both crates, `rakomi` and `rakomi-sdk`, share one version.
+
+## 0.2.0
+
+Security: discovery checks every document it reads in full, and a failed check stops it.
+
+- Breaking: a configuration that is a JSON object is read. Any failed check on it (another issuer, a missing
+  required field, a member of the wrong type, a URL that is not acceptable) stops discovery; the next
+  well-known URL is not tried. Previously a member of the wrong type made the document count as unreadable and
+  discovery moved on to the next URL. A document that cannot be fetched or read (failed request, status other
+  than 200, body over 1 MiB, invalid JSON, a root that is not an object) still moves on to the next URL.
+- Breaking: `token_endpoint` is required in every configuration, and `ProviderMetadata::token_endpoint` is a
+  `String`. It used to be required only when a supported response type included `code`.
+- Breaking: `jwks_uri` and every member whose name ends in `_endpoint` must be a string holding an `https` URL
+  without user information; before, only six named members were checked. The `*_supported` lists the crate
+  reads must be arrays of strings.
+- Breaking: `discover_with_timeout` and `DEFAULT_TIMEOUT` (10 seconds) bound the whole call, every request
+  together, instead of each request. When the deadline passes, discovery stops with the new `Error::Timeout`.
+- Breaking: new error variants `Error::WrongType`, `Error::NoDocument` (neither URL serves a document) and
+  `Error::Timeout`; `Error::InsecureUrl::field` is a `String`.
+- Plain `http` is accepted for the issuer only on `localhost`, `127.0.0.1` or `[::1]`, for local development,
+  and for a URL in the configuration only when both the issuer and that URL are on one of those hosts.
+  `localhost.`, other `127.x` addresses and other spellings of `::1` are not treated as loopback.
+- Error messages show issuers and URLs without user information and cut at 80 characters, and name a refused
+  member without repeating its value.

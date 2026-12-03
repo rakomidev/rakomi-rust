@@ -9,22 +9,27 @@
 //! 2. OpenID Connect Discovery 1.0, section 4, with the segment appended:
 //!    `https://host/t/x/.well-known/openid-configuration`.
 //!
-//! A configuration that is read must pass the checks below, or discovery stops without trying the
-//! next URL. Then it fetches the JSON Web Key Set the configuration names in `jwks_uri`.
+//! A URL whose document cannot be fetched or read (a failed request, a status other than 200, a
+//! redirect, a body over 1 MiB, invalid JSON, or JSON that is not an object) moves on to the next
+//! URL. A document that is a JSON object is read: it must pass every check below, or discovery
+//! stops without trying the next URL. Then it fetches the JSON Web Key Set the configuration names
+//! in `jwks_uri`.
 //!
-//! The checks applied:
+//! The checks applied, in this order:
 //!
-//! - the issuer and every endpoint URL in the configuration use `https`;
-//! - the issuer has no query and no fragment;
-//! - the `issuer` value in the configuration is exactly the issuer you asked for
-//!   (RFC 8414, section 3.3; OpenID Connect Discovery 1.0, section 4.3);
+//! - the issuer passed in is an `https` URL with a host and without user information, a query or a
+//!   fragment (plain `http` only for the loopback hosts `localhost`, `127.0.0.1` and `[::1]`);
+//! - the `issuer` value in the configuration is exactly the issuer you asked for, character for
+//!   character (RFC 8414, section 3.3; OpenID Connect Discovery 1.0, section 4.3);
 //! - the required fields are present and non-empty: `issuer`, `authorization_endpoint`,
-//!   `jwks_uri` and `response_types_supported`, and in an OpenID Connect configuration also
-//!   `subject_types_supported` and `id_token_signing_alg_values_supported` (empty when RFC 8414
-//!   metadata does not publish them); `token_endpoint` is required when the provider supports a
-//!   response type that includes `code`;
+//!   `token_endpoint`, `jwks_uri` and `response_types_supported`, and in an OpenID Connect
+//!   configuration also `subject_types_supported` and `id_token_signing_alg_values_supported`;
+//! - `jwks_uri` and every member whose name ends in `_endpoint` is a string holding an `https` URL
+//!   without user information (plain `http` only when both the issuer and the URL are on a
+//!   loopback host); the `*_supported` lists this crate models are arrays of strings;
 //! - the key set holds at least one key, and every key has a `kty`;
-//! - each request has a timeout, follows no redirects and reads at most 1 MiB.
+//! - no request follows a redirect, a response body is read up to 1 MiB, and the whole call has
+//!   one deadline ([`DEFAULT_TIMEOUT`] unless you pass another one).
 //!
 //! This crate does not verify tokens.
 //!
@@ -34,7 +39,7 @@
 //!
 //! ```no_run
 //! let discovery = rakomi::discover("https://api.rakomi.com/t/tn_…")?;
-//! println!("token endpoint: {:?}", discovery.metadata.token_endpoint);
+//! println!("token endpoint: {}", discovery.metadata.token_endpoint);
 //! println!("{} signing keys", discovery.jwks.keys.len());
 //! # Ok::<(), rakomi::Error>(())
 //! ```
@@ -43,12 +48,12 @@
 #![warn(missing_docs)]
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-/// Timeout [`discover`] applies to each request.
+/// The deadline [`discover`] applies to the whole call, every request together.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Largest response body read, in bytes.
@@ -57,6 +62,40 @@ pub const MAX_BODY_BYTES: u64 = 1024 * 1024;
 const WELL_KNOWN_PATH: &str = "/.well-known/openid-configuration";
 
 const AUTHORIZATION_SERVER_WELL_KNOWN_PATH: &str = "/.well-known/oauth-authorization-server";
+
+/// Hosts plain `http` is accepted for, compared after ASCII lowercasing.
+const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+
+/// Longest issuer or URL an error message shows, in characters.
+const SHOWN_CHARS: usize = 80;
+
+/// Fields every configuration must carry.
+const REQUIRED_FIELDS: [&str; 5] = [
+    "issuer",
+    "authorization_endpoint",
+    "token_endpoint",
+    "jwks_uri",
+    "response_types_supported",
+];
+
+/// Fields an OpenID Connect configuration must carry as well.
+const REQUIRED_OPENID_FIELDS: [&str; 2] = [
+    "subject_types_supported",
+    "id_token_signing_alg_values_supported",
+];
+
+/// Fields that, when present, must be arrays of strings.
+const STRING_ARRAY_FIELDS: [&str; 9] = [
+    "response_types_supported",
+    "subject_types_supported",
+    "id_token_signing_alg_values_supported",
+    "scopes_supported",
+    "grant_types_supported",
+    "response_modes_supported",
+    "token_endpoint_auth_methods_supported",
+    "code_challenge_methods_supported",
+    "claims_supported",
+];
 
 /// The result of [`discover`]: the provider configuration and its key set.
 #[derive(Debug, Clone, PartialEq)]
@@ -76,7 +115,7 @@ pub struct ProviderMetadata {
     /// URL of the authorization endpoint.
     pub authorization_endpoint: String,
     /// URL of the token endpoint.
-    pub token_endpoint: Option<String>,
+    pub token_endpoint: String,
     /// URL of the JSON Web Key Set.
     pub jwks_uri: String,
     /// URL of the UserInfo endpoint.
@@ -95,26 +134,9 @@ pub struct ProviderMetadata {
     pub scopes_supported: Option<Vec<String>>,
     /// Supported grant types.
     pub grant_types_supported: Option<Vec<String>>,
-    /// Every other member of the configuration, unchecked.
+    /// Every other member of the configuration. Members named `*_endpoint` and the `*_supported`
+    /// lists named above have been checked; the rest are unchecked.
     pub other: Map<String, Value>,
-}
-
-#[derive(Deserialize)]
-struct RawMetadata {
-    issuer: Option<String>,
-    authorization_endpoint: Option<String>,
-    token_endpoint: Option<String>,
-    jwks_uri: Option<String>,
-    userinfo_endpoint: Option<String>,
-    revocation_endpoint: Option<String>,
-    end_session_endpoint: Option<String>,
-    response_types_supported: Option<Vec<String>>,
-    subject_types_supported: Option<Vec<String>>,
-    id_token_signing_alg_values_supported: Option<Vec<String>>,
-    scopes_supported: Option<Vec<String>>,
-    grant_types_supported: Option<Vec<String>>,
-    #[serde(flatten)]
-    other: Map<String, Value>,
 }
 
 impl ProviderMetadata {
@@ -125,81 +147,131 @@ impl ProviderMetadata {
     }
 
     fn parse(expected_issuer: &str, body: &str, openid_configuration: bool) -> Result<Self, Error> {
-        validate_issuer(expected_issuer)?;
-        let raw: RawMetadata = serde_json::from_str(body).map_err(|e| Error::Json {
+        let issuer_host = check_issuer(expected_issuer)?;
+        let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
             document: Document::Configuration,
             source: Box::new(e),
         })?;
-
-        let issuer = required_string(raw.issuer, "issuer")?;
-        if issuer != expected_issuer {
-            return Err(Error::IssuerMismatch {
-                expected: expected_issuer.to_owned(),
-                actual: issuer,
-            });
-        }
-        let authorization_endpoint =
-            required_string(raw.authorization_endpoint, "authorization_endpoint")?;
-        let jwks_uri = required_string(raw.jwks_uri, "jwks_uri")?;
-        let response_types_supported =
-            required_list(raw.response_types_supported, "response_types_supported")?;
-        let (subject_types_supported, id_token_signing_alg_values_supported) =
-            if openid_configuration {
-                (
-                    required_list(raw.subject_types_supported, "subject_types_supported")?,
-                    required_list(
-                        raw.id_token_signing_alg_values_supported,
-                        "id_token_signing_alg_values_supported",
-                    )?,
-                )
-            } else {
-                (
-                    raw.subject_types_supported.unwrap_or_default(),
-                    raw.id_token_signing_alg_values_supported
-                        .unwrap_or_default(),
-                )
-            };
-
-        let needs_token_endpoint = response_types_supported
-            .iter()
-            .any(|t| t.split(' ').any(|part| part == "code"));
-        if needs_token_endpoint && raw.token_endpoint.is_none() {
-            return Err(Error::MissingField {
+        let Value::Object(mut doc) = value else {
+            return Err(Error::Json {
                 document: Document::Configuration,
-                field: "token_endpoint",
+                source: "the document is not a JSON object".into(),
             });
+        };
+
+        match doc.get("issuer") {
+            None => {
+                return Err(Error::MissingField {
+                    document: Document::Configuration,
+                    field: "issuer",
+                })
+            }
+            Some(Value::String(actual)) if actual == expected_issuer => {}
+            Some(Value::String(actual)) => {
+                return Err(Error::IssuerMismatch {
+                    expected: expected_issuer.to_owned(),
+                    actual: actual.clone(),
+                })
+            }
+            Some(_) => {
+                return Err(Error::WrongType {
+                    field: "issuer".to_owned(),
+                })
+            }
         }
 
-        let urls = [
-            ("authorization_endpoint", Some(&authorization_endpoint)),
-            ("jwks_uri", Some(&jwks_uri)),
-            ("token_endpoint", raw.token_endpoint.as_ref()),
-            ("userinfo_endpoint", raw.userinfo_endpoint.as_ref()),
-            ("revocation_endpoint", raw.revocation_endpoint.as_ref()),
-            ("end_session_endpoint", raw.end_session_endpoint.as_ref()),
-        ];
-        for (field, value) in urls {
-            if let Some(url) = value {
-                if !is_https_url(url) {
-                    return Err(Error::InsecureUrl { field });
+        let openid_fields: &[&'static str] = if openid_configuration {
+            &REQUIRED_OPENID_FIELDS
+        } else {
+            &[]
+        };
+        for field in REQUIRED_FIELDS.iter().chain(openid_fields) {
+            let missing = match doc.get(*field) {
+                None => true,
+                Some(Value::String(s)) => s.is_empty(),
+                Some(Value::Array(a)) => a.is_empty(),
+                Some(_) => false,
+            };
+            if missing {
+                return Err(Error::MissingField {
+                    document: Document::Configuration,
+                    field,
+                });
+            }
+        }
+
+        let loopback_issuer = is_loopback(issuer_host);
+        for (name, value) in &doc {
+            if name != "jwks_uri" && !name.ends_with("_endpoint") {
+                continue;
+            }
+            let Value::String(url) = value else {
+                return Err(Error::WrongType {
+                    field: name.clone(),
+                });
+            };
+            if !is_acceptable_url(url, loopback_issuer) {
+                return Err(Error::InsecureUrl {
+                    field: name.clone(),
+                });
+            }
+        }
+        for field in STRING_ARRAY_FIELDS {
+            match doc.get(field) {
+                None => {}
+                Some(Value::Array(items)) if items.iter().all(Value::is_string) => {}
+                Some(_) => {
+                    return Err(Error::WrongType {
+                        field: field.to_owned(),
+                    })
                 }
             }
         }
 
+        let mut string = |name: &str| match doc.remove(name) {
+            Some(Value::String(s)) => Some(s),
+            _ => None,
+        };
+        let issuer = string("issuer").unwrap_or_default();
+        let authorization_endpoint = string("authorization_endpoint").unwrap_or_default();
+        let token_endpoint = string("token_endpoint").unwrap_or_default();
+        let jwks_uri = string("jwks_uri").unwrap_or_default();
+        let userinfo_endpoint = string("userinfo_endpoint");
+        let revocation_endpoint = string("revocation_endpoint");
+        let end_session_endpoint = string("end_session_endpoint");
+        let mut list = |name: &str| match doc.remove(name) {
+            Some(Value::Array(items)) => Some(
+                items
+                    .into_iter()
+                    .filter_map(|v| match v {
+                        Value::String(s) => Some(s),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            _ => None,
+        };
+        let response_types_supported = list("response_types_supported").unwrap_or_default();
+        let subject_types_supported = list("subject_types_supported").unwrap_or_default();
+        let id_token_signing_alg_values_supported =
+            list("id_token_signing_alg_values_supported").unwrap_or_default();
+        let scopes_supported = list("scopes_supported");
+        let grant_types_supported = list("grant_types_supported");
+
         Ok(Self {
             issuer,
             authorization_endpoint,
-            token_endpoint: raw.token_endpoint,
+            token_endpoint,
             jwks_uri,
-            userinfo_endpoint: raw.userinfo_endpoint,
-            revocation_endpoint: raw.revocation_endpoint,
-            end_session_endpoint: raw.end_session_endpoint,
+            userinfo_endpoint,
+            revocation_endpoint,
+            end_session_endpoint,
             response_types_supported,
             subject_types_supported,
             id_token_signing_alg_values_supported,
-            scopes_supported: raw.scopes_supported,
-            grant_types_supported: raw.grant_types_supported,
-            other: raw.other,
+            scopes_supported,
+            grant_types_supported,
+            other: doc,
         })
     }
 }
@@ -244,62 +316,75 @@ impl Jwks {
     }
 }
 
-/// Fetches and checks the provider configuration of `issuer` and its key set, waiting at most
-/// [`DEFAULT_TIMEOUT`] for each request.
+/// Fetches and checks the provider configuration of `issuer` and its key set, within
+/// [`DEFAULT_TIMEOUT`] for the whole call.
 pub fn discover(issuer: &str) -> Result<Discovery, Error> {
     discover_with_timeout(issuer, DEFAULT_TIMEOUT)
 }
 
-/// Like [`discover`], with a timeout of your choice for each request.
+/// Like [`discover`], with a deadline of your choice for the whole call (every request
+/// together). When it passes, discovery stops with [`Error::Timeout`].
 pub fn discover_with_timeout(issuer: &str, timeout: Duration) -> Result<Discovery, Error> {
-    validate_issuer(issuer)?;
+    let issuer_host = check_issuer(issuer)?;
+    let now = Instant::now();
+    // A timeout too long to add to the clock is capped at a year; it never runs out in practice.
+    let deadline = now
+        .checked_add(timeout)
+        .unwrap_or_else(|| now + Duration::from_secs(365 * 24 * 60 * 60));
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(true)
+        .https_only(!is_loopback(issuer_host))
         .max_redirects(0)
-        .timeout_global(Some(timeout))
+        .http_status_as_error(false)
         .user_agent(concat!("rakomi-rust/", env!("CARGO_PKG_VERSION")))
         .build()
         .into();
 
-    discover_using(issuer, |url| fetch(&agent, url))
+    discover_using(issuer, deadline, |url, left| fetch(&agent, url, left))
 }
 
 /// Runs discovery with `fetch` as the transport: the configuration from the first discovery URL
-/// that can be fetched and read, then its key set.
+/// that can be fetched and read, then its key set. `fetch` receives the URL and the time left
+/// until `deadline`; no request starts once the deadline has passed.
 fn discover_using(
     issuer: &str,
-    mut fetch: impl FnMut(&str) -> Result<String, Error>,
+    deadline: Instant,
+    mut fetch: impl FnMut(&str, Duration) -> Result<String, Error>,
 ) -> Result<Discovery, Error> {
+    let mut get = |url: &str| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Error::Timeout);
+        }
+        fetch(url, left)
+    };
     let mut last_error = None;
-    let mut last_not_found = None;
     let mut found = None;
     for (url, openid_configuration) in discovery_urls(issuer)?.into_iter().zip([false, true]) {
-        let parsed = fetch(&url)
-            .and_then(|body| ProviderMetadata::parse(issuer, &body, openid_configuration));
+        let parsed =
+            get(&url).and_then(|body| ProviderMetadata::parse(issuer, &body, openid_configuration));
         match parsed {
             Ok(metadata) => {
                 found = Some(metadata);
                 break;
             }
-            Err(err) if is_not_found(&err) => last_not_found = Some(err),
-            Err(err @ (Error::Http { .. } | Error::UnexpectedStatus { .. })) => {
-                last_error = Some(err)
-            }
+            Err(err) if is_not_found(&err) => {}
             Err(
-                err @ Error::Json {
+                err @ (Error::Http { .. }
+                | Error::UnexpectedStatus { .. }
+                | Error::Json {
                     document: Document::Configuration,
                     ..
-                },
+                }),
             ) => last_error = Some(err),
             Err(err) => return Err(err),
         }
     }
     let Some(metadata) = found else {
-        return Err(last_error
-            .or(last_not_found)
-            .expect("discovery tries at least one URL"));
+        return Err(last_error.unwrap_or_else(|| Error::NoDocument {
+            issuer: issuer.to_owned(),
+        }));
     };
-    let body = fetch(&metadata.jwks_uri)?;
+    let body = get(&metadata.jwks_uri)?;
     let jwks = Jwks::from_json(&body)?;
     Ok(Discovery { metadata, jwks })
 }
@@ -309,7 +394,7 @@ fn discover_using(
 fn discovery_urls(issuer: &str) -> Result<[String; 2], Error> {
     validate_issuer(issuer)?;
     let trimmed = issuer.trim_end_matches('/');
-    let authority_start = "https://".len();
+    let authority_start = trimmed.find("://").map_or(0, |i| i + 3);
     let path_start = trimmed[authority_start..]
         .find('/')
         .map_or(trimmed.len(), |i| authority_start + i);
@@ -333,39 +418,103 @@ fn is_not_found(err: &Error) -> bool {
 
 /// The URL of the OpenID Connect configuration document of `issuer`.
 pub fn configuration_url(issuer: &str) -> Result<String, Error> {
-    validate_issuer(issuer)?;
-    Ok(format!(
-        "{}{}",
-        issuer.strip_suffix('/').unwrap_or(issuer),
-        WELL_KNOWN_PATH
-    ))
+    let [_, openid_configuration] = discovery_urls(issuer)?;
+    Ok(openid_configuration)
 }
 
-/// Checks that `issuer` is an `https` URL with a host and without a query or fragment.
+/// Checks that `issuer` is an `https` URL with a host and without user information, a query or a
+/// fragment. Plain `http` is accepted only when the host is `localhost`, `127.0.0.1` or `[::1]`.
 pub fn validate_issuer(issuer: &str) -> Result<(), Error> {
-    if !is_https_url(issuer) {
-        return Err(Error::InvalidIssuer(
-            "the issuer must be an https URL with a host",
-        ));
-    }
+    check_issuer(issuer).map(|_| ())
+}
+
+/// [`validate_issuer`], returning the issuer's host.
+fn check_issuer(issuer: &str) -> Result<&str, Error> {
     if issuer.contains('?') || issuer.contains('#') {
         return Err(Error::InvalidIssuer(
             "the issuer must not have a query or a fragment",
         ));
     }
-    Ok(())
+    match split_url(issuer) {
+        Some((true, host)) => Ok(host),
+        Some((false, host)) if is_loopback(host) => Ok(host),
+        _ => Err(Error::InvalidIssuer(
+            "the issuer must be an https URL with a host and without user information \
+             (http only for localhost, 127.0.0.1 or [::1])",
+        )),
+    }
 }
 
-fn fetch(agent: &ureq::Agent, url: &str) -> Result<String, Error> {
-    let http_err = |e: ureq::Error| Error::Http {
-        url: url.to_owned(),
-        source: Box::new(e),
+/// Splits an absolute `http`/`https` URL into whether it is `https` and its host. `None` when the
+/// URL is empty, holds whitespace or control characters, has another scheme, has no host, carries
+/// user information or a backslash in its authority, or is not accepted by the HTTP URI parser.
+fn split_url(url: &str) -> Option<(bool, &str)> {
+    if url.is_empty() || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let (https, rest) = if url
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+    {
+        (true, &url[8..])
+    } else if url.get(..7)?.eq_ignore_ascii_case("http://") {
+        (false, &url[7..])
+    } else {
+        return None;
+    };
+    let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
+    if authority.is_empty() || authority.contains(['@', '\\']) {
+        return None;
+    }
+    let host = match authority.rfind(':') {
+        Some(i)
+            if !authority[i + 1..].is_empty()
+                && authority[i + 1..].bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            &authority[..i]
+        }
+        _ => authority,
+    };
+    if host.is_empty() || (host.starts_with('[') != host.ends_with(']')) {
+        return None;
+    }
+    let parsed: ureq::http::Uri = url.parse().ok()?;
+    parsed.authority()?;
+    Some((https, host))
+}
+
+fn is_loopback(host: &str) -> bool {
+    LOOPBACK_HOSTS
+        .iter()
+        .any(|loopback| host.eq_ignore_ascii_case(loopback))
+}
+
+/// Whether a URL read from a configuration is acceptable: `https`, or plain `http` only when both
+/// the issuer and the URL are on a loopback host.
+fn is_acceptable_url(url: &str, loopback_issuer: bool) -> bool {
+    match split_url(url) {
+        Some((true, _)) => true,
+        Some((false, host)) => loopback_issuer && is_loopback(host),
+        None => false,
+    }
+}
+
+fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
+    let failed = |e: ureq::Error| match e {
+        ureq::Error::Timeout(_) => Error::Timeout,
+        e => Error::Http {
+            url: url.to_owned(),
+            source: Box::new(e),
+        },
     };
     let mut response = agent
         .get(url)
         .header("Accept", "application/json")
+        .config()
+        .timeout_global(Some(left))
+        .build()
         .call()
-        .map_err(http_err)?;
+        .map_err(failed)?;
     let status = response.status().as_u16();
     if status != 200 {
         return Err(Error::UnexpectedStatus {
@@ -378,38 +527,27 @@ fn fetch(agent: &ureq::Agent, url: &str) -> Result<String, Error> {
         .with_config()
         .limit(MAX_BODY_BYTES)
         .read_to_string()
-        .map_err(http_err)
+        .map_err(failed)
 }
 
-fn is_https_url(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let host_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..host_end];
-    !authority.is_empty()
-        && !authority.contains('@')
-        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
-}
-
-fn required_string(value: Option<String>, field: &'static str) -> Result<String, Error> {
-    match value {
-        Some(v) if !v.is_empty() => Ok(v),
-        _ => Err(Error::MissingField {
-            document: Document::Configuration,
-            field,
-        }),
+/// An issuer, URL or field name as an error message shows it: without user information, at most
+/// [`SHOWN_CHARS`] characters, quoted and escaped.
+fn shown(value: &str) -> String {
+    let stripped;
+    let mut value = value;
+    if let Some(scheme_end) = value.find("://").map(|i| i + 3) {
+        let rest = &value[scheme_end..];
+        let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+        if let Some(at) = rest[..authority_end].rfind('@') {
+            stripped = format!("{}{}", &value[..scheme_end], &rest[at + 1..]);
+            value = &stripped;
+        }
     }
-}
-
-fn required_list(value: Option<Vec<String>>, field: &'static str) -> Result<Vec<String>, Error> {
-    match value {
-        Some(v) if !v.is_empty() => Ok(v),
-        _ => Err(Error::MissingField {
-            document: Document::Configuration,
-            field,
-        }),
+    let mut out: String = value.chars().take(SHOWN_CHARS).collect();
+    if value.chars().count() > SHOWN_CHARS {
+        out.push('…');
     }
+    format!("{out:?}")
 }
 
 /// Which document an error is about.
@@ -436,10 +574,15 @@ impl fmt::Display for Document {
 pub enum Error {
     /// The issuer given is not acceptable.
     InvalidIssuer(&'static str),
-    /// A URL in the configuration does not use `https`.
+    /// A URL in the configuration is not an acceptable `https` URL.
     InsecureUrl {
-        /// The configuration field holding the URL.
-        field: &'static str,
+        /// The configuration member holding the URL.
+        field: String,
+    },
+    /// A member of the configuration has the wrong JSON type.
+    WrongType {
+        /// The configuration member.
+        field: String,
     },
     /// The configuration names an issuer other than the one requested.
     IssuerMismatch {
@@ -464,40 +607,64 @@ pub enum Error {
         /// The parse error.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
-    /// The request failed: connection, TLS, timeout, error status or body too large.
+    /// The request failed: connection, TLS or body too large.
     Http {
         /// The URL requested.
         url: String,
         /// The underlying error.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
-    /// The server answered with a status other than 200.
+    /// The server answered with a status other than 200 (a redirect included).
     UnexpectedStatus {
         /// The URL requested.
         url: String,
         /// The status code.
         status: u16,
     },
+    /// Neither discovery URL serves a document (both answered 404).
+    NoDocument {
+        /// The issuer requested.
+        issuer: String,
+    },
+    /// The deadline of the discovery call passed.
+    Timeout,
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::InvalidIssuer(reason) => write!(f, "invalid issuer: {reason}"),
-            Error::InsecureUrl { field } => write!(f, "`{field}` is not an https URL"),
+            Error::InsecureUrl { field } => write!(
+                f,
+                "the configuration member {} is not an acceptable https URL",
+                shown(field)
+            ),
+            Error::WrongType { field } => write!(
+                f,
+                "the configuration member {} has the wrong type",
+                shown(field)
+            ),
             Error::IssuerMismatch { expected, actual } => write!(
                 f,
-                "the configuration names issuer `{actual}`, expected `{expected}`"
+                "the configuration names issuer {}, expected {}",
+                shown(actual),
+                shown(expected)
             ),
             Error::MissingField { document, field } => {
                 write!(f, "the {document} lacks the required field `{field}`")
             }
             Error::EmptyKeySet => f.write_str("the key set holds no keys"),
             Error::Json { document, source } => write!(f, "invalid {document}: {source}"),
-            Error::Http { url, source } => write!(f, "request to {url} failed: {source}"),
-            Error::UnexpectedStatus { url, status } => {
-                write!(f, "request to {url} answered with status {status}")
+            Error::Http { url, source } => {
+                write!(f, "request to {} failed: {source}", shown(url))
             }
+            Error::UnexpectedStatus { url, status } => {
+                write!(f, "request to {} answered with status {status}", shown(url))
+            }
+            Error::NoDocument { issuer } => {
+                write!(f, "no discovery document found for {}", shown(issuer))
+            }
+            Error::Timeout => f.write_str("discovery did not finish before its deadline"),
         }
     }
 }
@@ -517,39 +684,112 @@ mod tests {
     use serde_json::json;
 
     const ISSUER: &str = "https://auth.example.com";
+    const AS_URL: &str = "https://auth.example.com/.well-known/oauth-authorization-server";
+    const OIDC_URL: &str = "https://auth.example.com/.well-known/openid-configuration";
+    const JWKS_URL: &str = "https://auth.example.com/.well-known/jwks.json";
 
     fn metadata() -> Value {
         json!({
             "issuer": ISSUER,
             "authorization_endpoint": "https://auth.example.com/authorize",
             "token_endpoint": "https://auth.example.com/oauth/token",
-            "jwks_uri": "https://auth.example.com/.well-known/jwks.json",
+            "jwks_uri": JWKS_URL,
             "userinfo_endpoint": "https://auth.example.com/userinfo",
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": ["RS256"],
             "scopes_supported": ["openid", "email"],
-            "code_challenge_methods_supported": ["S256"]
+            "code_challenge_methods_supported": ["S256"],
+            "resource_indicators_supported": true
         })
+    }
+
+    fn as_metadata(issuer: &str) -> Value {
+        let mut v = metadata();
+        v["issuer"] = json!(issuer);
+        let obj = v.as_object_mut().unwrap();
+        obj.remove("subject_types_supported");
+        obj.remove("id_token_signing_alg_values_supported");
+        v
     }
 
     fn parse(value: &Value) -> Result<ProviderMetadata, Error> {
         ProviderMetadata::from_json(ISSUER, &value.to_string())
     }
 
+    fn key_set() -> String {
+        json!({"keys": [{"kty": "RSA", "n": "abc", "e": "AQAB"}]}).to_string()
+    }
+
+    fn not_found(url: &str) -> Error {
+        Error::UnexpectedStatus {
+            url: url.to_owned(),
+            status: 404,
+        }
+    }
+
+    fn far() -> Instant {
+        Instant::now() + Duration::from_secs(60)
+    }
+
+    /// Runs discovery against `routes`; a URL without a route answers 404.
+    fn run_until(
+        issuer: &str,
+        deadline: Instant,
+        routes: Vec<(&str, Result<String, Error>)>,
+    ) -> (Result<Discovery, Error>, Vec<String>) {
+        let mut routes: Vec<(String, Option<Result<String, Error>>)> = routes
+            .into_iter()
+            .map(|(u, r)| (u.to_owned(), Some(r)))
+            .collect();
+        let mut requested = Vec::new();
+        let result = discover_using(issuer, deadline, |url, left| {
+            assert!(!left.is_zero());
+            requested.push(url.to_owned());
+            routes
+                .iter_mut()
+                .find(|(u, _)| u == url)
+                .and_then(|(_, r)| r.take())
+                .unwrap_or_else(|| Err(not_found(url)))
+        });
+        (result, requested)
+    }
+
+    fn run(
+        issuer: &str,
+        routes: Vec<(&str, Result<String, Error>)>,
+    ) -> (Result<Discovery, Error>, Vec<String>) {
+        run_until(issuer, far(), routes)
+    }
+
+    /// Discovery where the RFC 8414 URL serves `as_body` and the OpenID Connect URL a valid
+    /// configuration.
+    fn run_as(as_body: String) -> (Result<Discovery, Error>, Vec<String>) {
+        run(
+            ISSUER,
+            vec![
+                (AS_URL, Ok(as_body)),
+                (OIDC_URL, Ok(metadata().to_string())),
+                (JWKS_URL, Ok(key_set())),
+            ],
+        )
+    }
+
     #[test]
     fn parses_valid_configuration() {
         let m = parse(&metadata()).unwrap();
         assert_eq!(m.issuer, ISSUER);
-        assert_eq!(
-            m.token_endpoint.as_deref(),
-            Some("https://auth.example.com/oauth/token")
-        );
+        assert_eq!(m.token_endpoint, "https://auth.example.com/oauth/token");
         assert_eq!(m.id_token_signing_alg_values_supported, ["RS256"]);
         assert_eq!(
             m.other.get("code_challenge_methods_supported"),
             Some(&json!(["S256"]))
         );
+        assert_eq!(
+            m.other.get("resource_indicators_supported"),
+            Some(&json!(true))
+        );
+        assert!(!m.other.contains_key("issuer"));
     }
 
     #[test]
@@ -564,18 +804,40 @@ mod tests {
         let mut v = metadata();
         v["issuer"] = json!("https://auth.example.com/");
         assert!(matches!(parse(&v), Err(Error::IssuerMismatch { .. })));
+        let v = json!({"issuer": ISSUER});
+        assert!(matches!(
+            ProviderMetadata::from_json("https://auth.example.com/", &v.to_string()),
+            Err(Error::IssuerMismatch { .. })
+        ));
+        let mut v = metadata();
+        v["issuer"] = json!("HTTPS://auth.example.com");
+        assert!(matches!(parse(&v), Err(Error::IssuerMismatch { .. })));
+    }
+
+    #[test]
+    fn issuer_is_compared_before_anything_else() {
+        let v = json!({"issuer": "https://evil.example.com", "jwks_uri": 1});
+        assert!(matches!(parse(&v), Err(Error::IssuerMismatch { .. })));
+        let v = json!({"issuer": 1});
+        assert!(matches!(parse(&v), Err(Error::WrongType { field }) if field == "issuer"));
+        assert!(matches!(
+            parse(&json!({})),
+            Err(Error::MissingField {
+                field: "issuer",
+                ..
+            })
+        ));
     }
 
     #[test]
     fn refuses_missing_required_fields() {
         for field in [
-            "issuer",
             "authorization_endpoint",
+            "token_endpoint",
             "jwks_uri",
             "response_types_supported",
             "subject_types_supported",
             "id_token_signing_alg_values_supported",
-            "token_endpoint",
         ] {
             let mut v = metadata();
             v.as_object_mut().unwrap().remove(field);
@@ -583,57 +845,146 @@ mod tests {
                 Err(Error::MissingField { field: f, .. }) => assert_eq!(f, field),
                 other => panic!("{field}: {other:?}"),
             }
+            let mut v = metadata();
+            v[field] = if field.ends_with("_supported") {
+                json!([])
+            } else {
+                json!("")
+            };
+            match parse(&v) {
+                Err(Error::MissingField { field: f, .. }) => assert_eq!(f, field),
+                other => panic!("{field} empty: {other:?}"),
+            }
         }
     }
 
     #[test]
-    fn refuses_empty_required_list() {
+    fn token_endpoint_is_required_without_code() {
         let mut v = metadata();
-        v["subject_types_supported"] = json!([]);
+        v["response_types_supported"] = json!(["id_token"]);
+        v.as_object_mut().unwrap().remove("token_endpoint");
         assert!(matches!(
             parse(&v),
             Err(Error::MissingField {
-                field: "subject_types_supported",
+                field: "token_endpoint",
                 ..
             })
         ));
     }
 
     #[test]
-    fn token_endpoint_optional_without_code() {
-        let mut v = metadata();
-        v["response_types_supported"] = json!(["id_token"]);
-        v.as_object_mut().unwrap().remove("token_endpoint");
-        assert!(parse(&v).unwrap().token_endpoint.is_none());
-    }
-
-    #[test]
-    fn refuses_non_https_endpoint() {
-        for field in ["jwks_uri", "token_endpoint", "userinfo_endpoint"] {
+    fn refuses_wrong_types() {
+        let cases = [
+            ("jwks_uri", json!(1)),
+            ("token_endpoint", json!(["https://auth.example.com/t"])),
+            ("userinfo_endpoint", Value::Null),
+            ("pushed_authorization_request_endpoint", json!(true)),
+            ("response_types_supported", json!("code")),
+            ("scopes_supported", json!(["openid", 1])),
+            ("claims_supported", json!({"sub": true})),
+            ("grant_types_supported", Value::Null),
+        ];
+        for (field, value) in cases {
             let mut v = metadata();
-            v[field] = json!("http://auth.example.com/x");
+            v[field] = value;
             match parse(&v) {
-                Err(Error::InsecureUrl { field: f }) => assert_eq!(f, field),
+                Err(Error::WrongType { field: f }) => assert_eq!(f, field),
                 other => panic!("{field}: {other:?}"),
             }
         }
     }
 
     #[test]
+    fn refuses_non_https_endpoints() {
+        for field in [
+            "jwks_uri",
+            "authorization_endpoint",
+            "token_endpoint",
+            "userinfo_endpoint",
+            "revocation_endpoint",
+            "end_session_endpoint",
+            "device_authorization_endpoint",
+        ] {
+            for url in [
+                "http://auth.example.com/x",
+                "http://localhost/x",
+                "ftp://auth.example.com/x",
+                "/relative",
+                "https://",
+                "https://auth.example.com/a b",
+            ] {
+                let mut v = metadata();
+                v[field] = json!(url);
+                match parse(&v) {
+                    Err(Error::InsecureUrl { field: f }) => assert_eq!(f, field, "{url}"),
+                    other => panic!("{field} {url}: {other:?}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_user_information_in_a_url_and_never_shows_it() {
+        let mut v = metadata();
+        v["userinfo_endpoint"] = json!("https://alice:s3cret@auth.example.com/userinfo");
+        let err = parse(&v).unwrap_err();
+        assert!(matches!(&err, Error::InsecureUrl { field } if field == "userinfo_endpoint"));
+        let message = err.to_string();
+        assert!(
+            !message.contains("s3cret") && !message.contains("alice"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn mismatch_message_strips_user_information_and_truncates() {
+        let mut v = metadata();
+        let long = format!("https://alice:s3cret@evil.example.com/{}", "x".repeat(200));
+        v["issuer"] = json!(long);
+        let message = parse(&v).unwrap_err().to_string();
+        assert!(
+            !message.contains("s3cret") && !message.contains("alice"),
+            "{message}"
+        );
+        assert!(message.contains('…'), "{message}");
+        assert!(!message.contains(&"x".repeat(81)), "{message}");
+        assert!(
+            message.contains("\"https://auth.example.com\""),
+            "{message}"
+        );
+    }
+
+    #[test]
     fn refuses_invalid_json() {
-        assert!(matches!(
-            ProviderMetadata::from_json(ISSUER, "not json"),
-            Err(Error::Json {
-                document: Document::Configuration,
-                ..
-            })
-        ));
+        for body in ["not json", "[]", "\"s\"", "null", "1"] {
+            assert!(
+                matches!(
+                    ProviderMetadata::from_json(ISSUER, body),
+                    Err(Error::Json {
+                        document: Document::Configuration,
+                        ..
+                    })
+                ),
+                "{body}"
+            );
+        }
     }
 
     #[test]
     fn validates_issuer() {
-        assert!(validate_issuer("https://auth.example.com").is_ok());
-        assert!(validate_issuer("https://auth.example.com/tenant").is_ok());
+        for good in [
+            "https://auth.example.com",
+            "https://auth.example.com/tenant",
+            "HTTPS://auth.example.com",
+            "https://auth.example.com:8443/t/x/",
+            "http://localhost:3001/t/x",
+            "http://LOCALHOST:3001",
+            "http://127.0.0.1:3001",
+            "http://[::1]:3001",
+            "http://[::1]",
+        ] {
+            assert!(validate_issuer(good).is_ok(), "{good}");
+        }
         for bad in [
             "http://auth.example.com",
             "https://",
@@ -641,8 +992,21 @@ mod tests {
             "https://auth.example.com?x=1",
             "https://auth.example.com#f",
             "https://user@auth.example.com",
+            "https://u:p@auth.example.com",
+            "https://auth.example.com\\@evil.example.com",
             "https://auth.example.com/a b",
             "auth.example.com",
+            "",
+            "ftp://localhost",
+            "http://localhost.:3001",
+            "http://localhost.example.com",
+            "http://127.0.0.2",
+            "http://0.0.0.0",
+            "http://[::2]",
+            "http://[0:0:0:0:0:0:0:1]",
+            "http://::1",
+            "http://::1/t/x",
+            "http://localhost@example.com",
         ] {
             assert!(
                 matches!(validate_issuer(bad), Err(Error::InvalidIssuer(_))),
@@ -688,58 +1052,18 @@ mod tests {
 
     #[test]
     fn refuses_key_without_kty() {
-        assert!(matches!(
-            Jwks::from_json(r#"{"keys": [{"kid": "k1"}]}"#),
-            Err(Error::Json {
-                document: Document::KeySet,
-                ..
-            })
-        ));
-    }
-
-    const AS_URL: &str = "https://auth.example.com/.well-known/oauth-authorization-server";
-    const OIDC_URL: &str = "https://auth.example.com/.well-known/openid-configuration";
-    const JWKS_URL: &str = "https://auth.example.com/.well-known/jwks.json";
-
-    fn as_metadata(issuer: &str) -> Value {
-        let mut v = metadata();
-        v["issuer"] = json!(issuer);
-        let obj = v.as_object_mut().unwrap();
-        obj.remove("subject_types_supported");
-        obj.remove("id_token_signing_alg_values_supported");
-        v
-    }
-
-    fn key_set() -> String {
-        json!({"keys": [{"kty": "RSA", "n": "abc", "e": "AQAB"}]}).to_string()
-    }
-
-    fn not_found(url: &str) -> Error {
-        Error::Http {
-            url: url.to_owned(),
-            source: Box::new(ureq::Error::StatusCode(404)),
+        for body in [r#"{"keys": [{"kid": "k1"}]}"#, r#"{"keys": [1]}"#, "[]"] {
+            assert!(
+                matches!(
+                    Jwks::from_json(body),
+                    Err(Error::Json {
+                        document: Document::KeySet,
+                        ..
+                    })
+                ),
+                "{body}"
+            );
         }
-    }
-
-    /// Runs discovery against `routes`; a URL without a route answers 404.
-    fn run(
-        issuer: &str,
-        routes: Vec<(&str, Result<String, Error>)>,
-    ) -> (Result<Discovery, Error>, Vec<String>) {
-        let mut routes: Vec<(String, Option<Result<String, Error>>)> = routes
-            .into_iter()
-            .map(|(u, r)| (u.to_owned(), Some(r)))
-            .collect();
-        let mut requested = Vec::new();
-        let result = discover_using(issuer, |url| {
-            requested.push(url.to_owned());
-            routes
-                .iter_mut()
-                .find(|(u, _)| u == url)
-                .and_then(|(_, r)| r.take())
-                .unwrap_or_else(|| Err(not_found(url)))
-        });
-        (result, requested)
     }
 
     #[test]
@@ -760,6 +1084,13 @@ mod tests {
             [
                 "https://auth.example.com:8443/.well-known/oauth-authorization-server",
                 "https://auth.example.com:8443/.well-known/openid-configuration",
+            ]
+        );
+        assert_eq!(
+            discovery_urls("http://[::1]:3001/t/x").unwrap(),
+            [
+                "http://[::1]:3001/.well-known/oauth-authorization-server/t/x",
+                "http://[::1]:3001/t/x/.well-known/openid-configuration",
             ]
         );
         assert!(discovery_urls("http://auth.example.com").is_err());
@@ -783,36 +1114,87 @@ mod tests {
     }
 
     #[test]
-    fn authorization_server_metadata_needs_its_required_fields() {
+    fn authorization_server_metadata_missing_a_required_field_stops_discovery() {
+        for field in [
+            "token_endpoint",
+            "authorization_endpoint",
+            "jwks_uri",
+            "response_types_supported",
+        ] {
+            let mut v = as_metadata(ISSUER);
+            v.as_object_mut().unwrap().remove(field);
+            let (result, requested) = run_as(v.to_string());
+            match result {
+                Err(Error::MissingField { field: f, .. }) => assert_eq!(f, field),
+                other => panic!("{field}: {other:?}"),
+            }
+            assert_eq!(requested, [AS_URL]);
+        }
+    }
+
+    #[test]
+    fn authorization_server_metadata_with_a_wrong_type_stops_discovery() {
         let mut v = as_metadata(ISSUER);
-        v.as_object_mut()
-            .unwrap()
-            .remove("response_types_supported");
-        let (result, requested) = run(
-            ISSUER,
-            vec![
-                (AS_URL, Ok(v.to_string())),
-                (OIDC_URL, Ok(metadata().to_string())),
-            ],
-        );
-        assert!(matches!(
-            result,
-            Err(Error::MissingField {
-                field: "response_types_supported",
-                ..
-            })
-        ));
+        v["response_types_supported"] = json!("code");
+        let (result, requested) = run_as(v.to_string());
+        assert!(matches!(result, Err(Error::WrongType { .. })), "{result:?}");
         assert_eq!(requested, [AS_URL]);
     }
 
     #[test]
-    fn falls_back_to_openid_configuration_after_a_failure() {
+    fn authorization_server_metadata_with_an_http_endpoint_stops_discovery() {
+        for field in [
+            "token_endpoint",
+            "userinfo_endpoint",
+            "revocation_endpoint",
+            "end_session_endpoint",
+        ] {
+            let mut v = as_metadata(ISSUER);
+            v[field] = json!("http://auth.example.com/x");
+            let (result, requested) = run_as(v.to_string());
+            assert!(
+                matches!(&result, Err(Error::InsecureUrl { field: f }) if f == field),
+                "{field}: {result:?}"
+            );
+            assert_eq!(requested, [AS_URL]);
+        }
+    }
+
+    #[test]
+    fn openid_configuration_needs_its_openid_fields() {
+        for field in [
+            "subject_types_supported",
+            "id_token_signing_alg_values_supported",
+        ] {
+            let mut v = metadata();
+            v.as_object_mut().unwrap().remove(field);
+            let (result, requested) = run(
+                ISSUER,
+                vec![(OIDC_URL, Ok(v.to_string())), (JWKS_URL, Ok(key_set()))],
+            );
+            match result {
+                Err(Error::MissingField { field: f, .. }) => assert_eq!(f, field),
+                other => panic!("{field}: {other:?}"),
+            }
+            assert_eq!(requested, [AS_URL, OIDC_URL]);
+        }
+    }
+
+    #[test]
+    fn falls_back_to_openid_configuration_after_an_unreadable_document() {
         let failures = [
             Err(Error::UnexpectedStatus {
                 url: AS_URL.to_owned(),
                 status: 500,
             }),
+            Err(Error::UnexpectedStatus {
+                url: AS_URL.to_owned(),
+                status: 302,
+            }),
             Ok("<html>".to_owned()),
+            Ok("[]".to_owned()),
+            Ok("\"metadata\"".to_owned()),
+            Ok("null".to_owned()),
             Err(Error::Http {
                 url: AS_URL.to_owned(),
                 source: "connection reset".into(),
@@ -833,22 +1215,52 @@ mod tests {
     }
 
     #[test]
-    fn metadata_of_another_issuer_stops_discovery() {
-        for other in ["https://evil.example.com", "https://auth.example.com/"] {
+    fn two_unreadable_documents_fail() {
+        for body in ["<html>", "[]"] {
             let (result, requested) = run(
                 ISSUER,
                 vec![
-                    (AS_URL, Ok(as_metadata(other).to_string())),
-                    (OIDC_URL, Ok(metadata().to_string())),
-                    (JWKS_URL, Ok(key_set())),
+                    (AS_URL, Ok(body.to_owned())),
+                    (OIDC_URL, Ok(body.to_owned())),
                 ],
             );
+            assert!(
+                matches!(
+                    result,
+                    Err(Error::Json {
+                        document: Document::Configuration,
+                        ..
+                    })
+                ),
+                "{body}: {result:?}"
+            );
+            assert_eq!(requested, [AS_URL, OIDC_URL]);
+        }
+    }
+
+    #[test]
+    fn metadata_of_another_issuer_stops_discovery() {
+        for other in [
+            "https://evil.example.com",
+            "https://auth.example.com/",
+            "https://auth.example.com/t/x",
+        ] {
+            let (result, requested) = run_as(as_metadata(other).to_string());
             assert!(
                 matches!(result, Err(Error::IssuerMismatch { .. })),
                 "{other}"
             );
             assert_eq!(requested, [AS_URL]);
         }
+        let issuer = "https://auth.example.com/t/x/";
+        let (result, _) = run(
+            issuer,
+            vec![(
+                "https://auth.example.com/.well-known/oauth-authorization-server/t/x",
+                Ok(as_metadata("https://auth.example.com/t/x").to_string()),
+            )],
+        );
+        assert!(matches!(result, Err(Error::IssuerMismatch { .. })));
     }
 
     #[test]
@@ -872,10 +1284,189 @@ mod tests {
     #[test]
     fn no_discovery_document() {
         let (result, requested) = run(ISSUER, vec![]);
-        match result {
-            Err(err) => assert!(is_not_found(&err), "{err:?}"),
-            Ok(_) => panic!("discovered without a document"),
-        }
+        assert!(
+            matches!(result, Err(Error::NoDocument { .. })),
+            "{result:?}"
+        );
         assert_eq!(requested, [AS_URL, OIDC_URL]);
+    }
+
+    #[test]
+    fn a_passed_deadline_stops_discovery_before_any_request() {
+        let (result, requested) = run_until(ISSUER, Instant::now(), vec![]);
+        assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+        assert!(requested.is_empty());
+    }
+
+    #[test]
+    fn a_timeout_is_not_a_fall_through() {
+        let (result, requested) = run(
+            ISSUER,
+            vec![
+                (AS_URL, Err(Error::Timeout)),
+                (OIDC_URL, Ok(metadata().to_string())),
+                (JWKS_URL, Ok(key_set())),
+            ],
+        );
+        assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn a_key_set_failure_stops_discovery() {
+        let (result, _) = run(
+            ISSUER,
+            vec![
+                (OIDC_URL, Ok(metadata().to_string())),
+                (JWKS_URL, Ok(r#"{"keys": []}"#.to_owned())),
+            ],
+        );
+        assert!(matches!(result, Err(Error::EmptyKeySet)));
+    }
+
+    #[test]
+    fn loopback_issuer_accepts_http_on_loopback_hosts_only() {
+        let issuer = "http://localhost:3001/t/x";
+        let as_url = "http://localhost:3001/.well-known/oauth-authorization-server/t/x";
+        let mut v = as_metadata(issuer);
+        v["jwks_uri"] = json!("http://127.0.0.1:3001/jwks.json");
+        v["token_endpoint"] = json!("http://[::1]:3001/oauth/token");
+        v["authorization_endpoint"] = json!("https://accounts.example.com/authorize");
+        let (result, requested) = run(
+            issuer,
+            vec![
+                (as_url, Ok(v.to_string())),
+                ("http://127.0.0.1:3001/jwks.json", Ok(key_set())),
+            ],
+        );
+        assert_eq!(result.unwrap().metadata.issuer, issuer);
+        assert_eq!(requested, [as_url, "http://127.0.0.1:3001/jwks.json"]);
+
+        for url in [
+            "http://auth.example.com/x",
+            "http://localhost.:3001/x",
+            "http://[0:0:0:0:0:0:0:1]/x",
+        ] {
+            let mut v = as_metadata(issuer);
+            v["userinfo_endpoint"] = json!(url);
+            let (result, requested) = run(issuer, vec![(as_url, Ok(v.to_string()))]);
+            assert!(
+                matches!(result, Err(Error::InsecureUrl { .. })),
+                "{url}: {result:?}"
+            );
+            assert_eq!(requested, [as_url]);
+        }
+    }
+
+    #[test]
+    fn https_issuer_refuses_http_loopback_endpoints() {
+        let mut v = as_metadata(ISSUER);
+        v["jwks_uri"] = json!("http://localhost:3001/jwks.json");
+        let (result, requested) = run_as(v.to_string());
+        assert!(
+            matches!(result, Err(Error::InsecureUrl { .. })),
+            "{result:?}"
+        );
+        assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn issuers_that_only_look_local_make_no_request() {
+        for issuer in ["http://localhost.:3001", "http://::1", "http://127.0.0.2"] {
+            let (result, requested) = run(issuer, vec![]);
+            assert!(
+                matches!(result, Err(Error::InvalidIssuer(_))),
+                "{issuer}: {result:?}"
+            );
+            assert!(requested.is_empty());
+        }
+    }
+
+    #[test]
+    fn redirect_is_refused_by_the_default_transport() {
+        // A loopback server that answers every request with a redirect.
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let mut served = 0;
+            for stream in listener.incoming().take(2) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 302 Found\r\nLocation: https://evil.example.com/\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+                served += 1;
+            }
+            served
+        });
+        let issuer = format!("http://127.0.0.1:{port}");
+        let result = discover_with_timeout(&issuer, Duration::from_secs(5));
+        assert!(
+            matches!(result, Err(Error::UnexpectedStatus { status: 302, .. })),
+            "{result:?}"
+        );
+        assert_eq!(server.join().unwrap(), 2);
+    }
+
+    #[test]
+    fn body_over_the_cap_is_refused_by_the_default_transport() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            for stream in listener.incoming().take(2) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+                );
+                let chunk = vec![b' '; 64 * 1024];
+                for _ in 0..20 {
+                    let head = format!("{:x}\r\n", chunk.len());
+                    if stream.write_all(head.as_bytes()).is_err()
+                        || stream.write_all(&chunk).is_err()
+                        || stream.write_all(b"\r\n").is_err()
+                    {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(b"0\r\n\r\n");
+            }
+        });
+        let issuer = format!("http://127.0.0.1:{port}");
+        let result = discover_with_timeout(&issuer, Duration::from_secs(5));
+        match result {
+            Err(Error::Http { source, .. }) => assert!(
+                matches!(
+                    source.downcast_ref::<ureq::Error>(),
+                    Some(ureq::Error::BodyExceedsLimit(_))
+                ),
+                "{source:?}"
+            ),
+            other => panic!("{other:?}"),
+        }
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn deadline_covers_a_slow_server() {
+        use std::io::Read;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            std::thread::sleep(Duration::from_millis(1500));
+        });
+        let issuer = format!("http://127.0.0.1:{port}");
+        let started = Instant::now();
+        let result = discover_with_timeout(&issuer, Duration::from_millis(300));
+        assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+        assert!(started.elapsed() < Duration::from_millis(1400));
+        server.join().unwrap();
     }
 }
