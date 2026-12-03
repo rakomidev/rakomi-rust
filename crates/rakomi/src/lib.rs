@@ -670,8 +670,9 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
 
 /// An issuer, URL or field name as an error message shows it: without user information, at most
 /// [`SHOWN_CHARS`] characters, quoted and escaped. `{:?}` escapes every character Rust does not
-/// count as printable, which covers the Unicode categories Cc, Cf, Zl and Zp (DEL, C1 controls,
-/// NEL, bidirectional controls, U+2028 and U+2029).
+/// count as printable, which covers the Unicode categories Cc, Cf, Cn, Co, Zl and Zp (DEL, C1
+/// controls, NEL, bidirectional controls, unassigned and private-use code points, U+2028 and
+/// U+2029).
 fn shown(value: &str) -> String {
     let stripped;
     let mut value = value;
@@ -1138,9 +1139,12 @@ mod tests {
     /// raw: DEL, NEL, a C1 control (CSI), RIGHT-TO-LEFT OVERRIDE and LINE SEPARATOR.
     const UNSAFE_CHARS: [char; 5] = ['\u{7f}', '\u{85}', '\u{9b}', '\u{202e}', '\u{2028}'];
 
+    /// An unassigned (Cn) and two private-use (Co) code points: escaped in messages too.
+    const UNASSIGNED_AND_PRIVATE_USE: [char; 3] = ['\u{378}', '\u{e000}', '\u{f0000}'];
+
     #[test]
     fn messages_escape_control_format_and_separator_characters() {
-        for c in UNSAFE_CHARS {
+        for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
             let escaped = format!("\\u{{{:x}}}", c as u32);
 
             let mut v = metadata();
@@ -1776,7 +1780,10 @@ mod tests {
             )),
             io("connect to keys.attacker.example:8443 refused".to_owned()),
             io("redirected to https://elsewhere.example/".to_owned()),
-            io("header from server: \u{202e}\u{85}\u{2028}\u{7f}\u{9b}".to_owned()),
+            io(
+                "header from server: \u{202e}\u{85}\u{2028}\u{7f}\u{9b}\u{378}\u{e000}\u{f0000}"
+                    .to_owned(),
+            ),
         ] {
             let err = request_failed(url, e);
             let Error::Http { source, .. } = &err else {
@@ -1785,7 +1792,7 @@ mod tests {
             let reason = source.to_string();
             assert!(!reason.contains("attacker"), "{reason}");
             assert!(!reason.contains("://"), "{reason}");
-            for c in UNSAFE_CHARS {
+            for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
                 assert!(!reason.contains(c), "{reason:?}");
             }
 
