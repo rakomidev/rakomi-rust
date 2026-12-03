@@ -466,15 +466,14 @@ fn discover_using(
                 found = Some(metadata);
                 break;
             }
+            // A deadline that passed while a request still answered (another status, a body
+            // over the cap or not a document) ends discovery with the timeout: never a fall-through
+            // to the next URL, nor that answer's error after the last one.
+            Err(err) if falls_through(&err) && Instant::now() >= deadline => {
+                return Err(Error::Timeout)
+            }
             Err(err) if is_not_found(&err) => {}
-            Err(
-                err @ (Error::Http { .. }
-                | Error::UnexpectedStatus { .. }
-                | Error::Json {
-                    document: Document::Configuration,
-                    ..
-                }),
-            ) => last_error = Some(err),
+            Err(err) if falls_through(&err) => last_error = Some(err),
             Err(err) => return Err(err),
         }
     }
@@ -486,6 +485,20 @@ fn discover_using(
     let body = get(&metadata.jwks_uri).map_err(key_set_request_failed)?;
     let jwks = Jwks::from_json(&body)?;
     Ok(Discovery { metadata, jwks })
+}
+
+/// Whether a discovery URL's failure moves on to the next URL: the document could not be
+/// fetched or read (a 404 included).
+fn falls_through(err: &Error) -> bool {
+    matches!(
+        err,
+        Error::Http { .. }
+            | Error::UnexpectedStatus { .. }
+            | Error::Json {
+                document: Document::Configuration,
+                ..
+            }
+    )
 }
 
 /// A failed key set request as an error that does not carry the `jwks_uri` value: the URL was
@@ -1755,6 +1768,61 @@ mod tests {
         );
         assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
         assert_eq!(requested, [AS_URL]);
+    }
+
+    /// How a fake transport answers a URL.
+    type Answer = fn(&str) -> Result<String, Error>;
+
+    /// Discovery where the URL at `late` answers `answer` only after the deadline has passed,
+    /// every URL before it answers 404 and every URL after it a valid document or key set.
+    fn answered_after_the_deadline(
+        late: &str,
+        answer: Answer,
+    ) -> (Result<Discovery, Error>, Vec<String>) {
+        let deadline = Instant::now() + Duration::from_millis(50);
+        let mut requested = Vec::new();
+        let result = discover_using(ISSUER, deadline, |url, _| {
+            requested.push(url.to_owned());
+            if url == late {
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                return answer(url);
+            }
+            match url {
+                OIDC_URL => Ok(metadata().to_string()),
+                JWKS_URL => Ok(key_set()),
+                _ => Err(not_found(url)),
+            }
+        });
+        (result, requested)
+    }
+
+    #[test]
+    fn a_deadline_passed_during_an_answer_that_moves_on_is_the_timeout() {
+        // Whatever unreadable answer a request still gives once the deadline has passed, on the
+        // first URL or the last one, discovery ends with the timeout: no next URL, and not the
+        // answer's own error.
+        let answers: [Answer; 5] = [
+            |url| Err(not_found(url)),
+            |url| {
+                Err(Error::UnexpectedStatus {
+                    url: url.to_owned(),
+                    status: 500,
+                })
+            },
+            |url| Err(not_utf8(url, "body is not valid UTF-8")),
+            |_| Ok("not json".to_owned()),
+            |_| Ok("[]".to_owned()),
+        ];
+        for (i, answer) in answers.into_iter().enumerate() {
+            for late in [AS_URL, OIDC_URL] {
+                let (result, requested) = answered_after_the_deadline(late, answer);
+                assert!(
+                    matches!(result, Err(Error::Timeout)),
+                    "answer {i} at {late}: {result:?}"
+                );
+                assert_eq!(requested.last().map(String::as_str), Some(late));
+            }
+        }
     }
 
     #[test]
