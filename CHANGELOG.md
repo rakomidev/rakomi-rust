@@ -2,6 +2,19 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
+## 0.2.4
+
+- A response body is read as bytes and checked as UTF-8 by the SDK itself, and a `text/*` body whose
+  `Content-Type` names a charset other than UTF-8 is refused before it is read. Both move on to the next URL with
+  `Error::Http`, whether or not another crate in the build turns on ureq's `charset` feature; before, with that
+  feature on, such a body was decoded to UTF-8 and read as a document.
+- The reason of a failed request no longer depends on a guard outside the function that cuts the URL out of it:
+  an empty part is ignored there instead of looping.
+- Tests: a vertical tab or form feed before the `{` of a deep object is not JSON whitespace and moves on; the
+  loopback test server gives up after 10 seconds, so a missing request fails a test instead of hanging it.
+- `discover` and `discover_with_timeout` take no caller-supplied transport: every request goes through the
+  built-in client, whose error reasons hold no part of the requested URL.
+
 ## 0.2.3
 
 Security: error messages never repeat a URL in another letter case or a long or raw parser message.

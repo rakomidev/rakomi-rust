@@ -13,4 +13,4 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-rakomi = { path = "../rakomi", version = "=0.2.3" }
+rakomi = { path = "../rakomi", version = "=0.2.4" }
