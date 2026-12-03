@@ -148,9 +148,19 @@ impl ProviderMetadata {
 
     fn parse(expected_issuer: &str, body: &str, openid_configuration: bool) -> Result<Self, Error> {
         let issuer_host = check_issuer(expected_issuer)?;
-        let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
-            document: Document::Configuration,
-            source: Box::new(e),
+        let value: Value = serde_json::from_str(body).map_err(|e| {
+            // A root object nested deeper than the parser goes was received as an object, so it
+            // stops discovery like any other object that fails a check.
+            if body.trim_start().starts_with('{')
+                && e.to_string().starts_with("recursion limit exceeded")
+            {
+                Error::TooDeep
+            } else {
+                Error::Json {
+                    document: Document::Configuration,
+                    source: Box::new(e),
+                }
+            }
         })?;
         let Value::Object(mut doc) = value else {
             return Err(Error::Json {
@@ -621,6 +631,8 @@ pub enum Error {
     },
     /// The key set holds no keys.
     EmptyKeySet,
+    /// The configuration is a JSON object nested deeper than the parser accepts.
+    TooDeep,
     /// A document is not valid JSON of the expected shape.
     Json {
         /// The document.
@@ -683,6 +695,9 @@ impl fmt::Display for Error {
                 write!(f, "the {document} lacks the required field `{field}`")
             }
             Error::EmptyKeySet => f.write_str("the key set holds no keys"),
+            Error::TooDeep => {
+                f.write_str("the provider configuration is a JSON object nested too deeply")
+            }
             Error::Json { document, source } => write!(f, "invalid {document}: {source}"),
             Error::Http { url, source } => {
                 write!(f, "request to {} failed: {source}", shown(url))
@@ -1259,6 +1274,58 @@ mod tests {
             assert_eq!(result.unwrap().metadata.issuer, ISSUER);
             assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
         }
+    }
+
+    fn nested(depth: usize) -> String {
+        format!(
+            r#"{{"issuer": "{ISSUER}", "x": {}1{}}}"#,
+            "[".repeat(depth),
+            "]".repeat(depth)
+        )
+    }
+
+    #[test]
+    fn a_too_deep_object_stops_discovery() {
+        let (result, requested) = run_as(nested(200));
+        assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn a_too_deep_array_falls_through() {
+        let body = format!("{}1{}", "[".repeat(200), "]".repeat(200));
+        let (result, requested) = run_as(body);
+        assert_eq!(result.unwrap().metadata.issuer, ISSUER);
+        assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+    }
+
+    #[test]
+    fn malformed_json_starting_as_an_object_falls_through() {
+        for body in ["{", r#"{"issuer": "#, "{]"] {
+            let (result, requested) = run_as(body.to_owned());
+            assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{body}");
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+    }
+
+    #[test]
+    fn an_object_with_a_nul_key_is_read() {
+        let mut v = as_metadata("https://evil.example.com");
+        v["\u{0}"] = json!(1);
+        let body = v.to_string();
+        assert!(body.contains("\\u0000"), "{body}");
+        let (result, requested) = run_as(body);
+        assert!(
+            matches!(result, Err(Error::IssuerMismatch { .. })),
+            "{result:?}"
+        );
+        assert_eq!(requested, [AS_URL]);
+
+        let mut v = as_metadata(ISSUER);
+        v["a\u{0}_endpoint"] = json!(1);
+        let (result, requested) = run_as(v.to_string());
+        assert!(matches!(result, Err(Error::WrongType { .. })), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
     }
 
     #[test]
