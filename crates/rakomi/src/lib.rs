@@ -644,9 +644,7 @@ fn without_url(
         }
     });
     for part in [Some(url), authority, host].into_iter().flatten() {
-        if !part.is_empty() {
-            text = replace_ignoring_ascii_case(&text, part, "<url>");
-        }
+        text = replace_ignoring_ascii_case(&text, part, "<url>");
     }
     let text = text
         .split(' ')
@@ -657,7 +655,11 @@ fn without_url(
 }
 
 /// `text` with every occurrence of `part`, compared ignoring ASCII letter case, replaced by `with`.
+/// An empty `part` occurs nowhere: `text` is returned unchanged.
 fn replace_ignoring_ascii_case(text: &str, part: &str, with: &str) -> String {
+    if part.is_empty() {
+        return text.to_owned();
+    }
     // ASCII lowercasing keeps every byte offset, so positions found in the lowercased copy are
     // positions in `text`, and they fall on character boundaries because `part` is valid UTF-8.
     let (haystack, needle) = (text.to_ascii_lowercase(), part.to_ascii_lowercase());
@@ -1909,6 +1911,22 @@ mod tests {
             replace_ignoring_ascii_case("é Host.Ä host HOST", "host", "<h>"),
             "é <h>.Ä <h> <h>"
         );
+    }
+
+    #[test]
+    fn replacing_an_empty_part_returns_the_text_unchanged() {
+        // Run in a thread: an empty part used to loop for ever, and the test fails, not hangs.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send([
+                replace_ignoring_ascii_case("a Host b", "", "<h>"),
+                replace_ignoring_ascii_case("", "", "<h>"),
+            ]);
+        });
+        let replaced = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("replacing an empty part did not end");
+        assert_eq!(replaced, ["a Host b", ""]);
     }
 
     #[test]
