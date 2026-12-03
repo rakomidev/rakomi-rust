@@ -14,8 +14,9 @@
 //! URL. A document that is a JSON object is read: it must pass every check below, or discovery
 //! stops without trying the next URL. A document that starts as an object and nests more than 127
 //! levels deep, or holds a `\u` escape of an unpaired UTF-16 surrogate, stops discovery as well,
-//! even when it is also malformed. A body that is not valid UTF-8 moves on. Then it fetches the JSON Web Key Set the configuration names
-//! in `jwks_uri`.
+//! even when it is also malformed. A body that is not valid UTF-8, or a `text/*` body naming a
+//! charset other than UTF-8, moves on. Then it fetches the JSON Web Key Set the configuration
+//! names in `jwks_uri`.
 //!
 //! The checks applied, in this order:
 //!
@@ -688,12 +689,45 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
             status,
         });
     }
-    response
-        .body_mut()
+    // The body is checked as UTF-8 here, never by ureq: with ureq's `charset` feature (which any
+    // other crate in a build can turn on) a `text/*` body naming another charset would be
+    // decoded to UTF-8, so a body that is not valid UTF-8 would be read instead of moving on. Such
+    // a body is refused before it is read, whether that feature is on or off.
+    let body = response.body_mut();
+    let names_another_charset = body.mime_type().is_some_and(|m| m.starts_with("text/"))
+        && body.charset().is_some_and(|c| !is_utf8_label(c));
+    if names_another_charset {
+        return Err(not_utf8(url, "body names a charset other than UTF-8"));
+    }
+    let bytes = body
         .with_config()
         .limit(MAX_BODY_BYTES)
-        .read_to_string()
-        .map_err(failed)
+        .read_to_vec()
+        .map_err(failed)?;
+    String::from_utf8(bytes).map_err(|_| not_utf8(url, "body is not valid UTF-8"))
+}
+
+/// A body that is not UTF-8 as a failed request, so discovery moves on to the next URL.
+fn not_utf8(url: &str, reason: &'static str) -> Error {
+    Error::Http {
+        url: url.to_owned(),
+        source: reason.into(),
+    }
+}
+
+/// Whether `label` (a `charset` parameter) names UTF-8, by the labels of the WHATWG Encoding
+/// Standard, ignoring ASCII case and surrounding whitespace.
+fn is_utf8_label(label: &str) -> bool {
+    const UTF8_LABELS: [&str; 6] = [
+        "unicode-1-1-utf-8",
+        "unicode11utf8",
+        "unicode20utf8",
+        "utf-8",
+        "utf8",
+        "x-unicode20utf8",
+    ];
+    let label = label.trim_matches(|c: char| c.is_ascii_whitespace());
+    UTF8_LABELS.iter().any(|l| l.eq_ignore_ascii_case(label))
 }
 
 /// An issuer, URL or field name as an error message shows it: without user information, at most
@@ -2145,6 +2179,44 @@ mod tests {
             let result =
                 discover_with_timeout(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5));
             assert!(matches!(result, Err(Error::Http { .. })), "{result:?}");
+            assert_eq!(
+                server.join().unwrap(),
+                [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_utf8_body_falls_through_whatever_charset_it_names() {
+        // The body is read as bytes and checked as UTF-8 by the SDK itself, and a `text/*` body
+        // naming another charset is refused before it is read, so the result does not depend on
+        // whether ureq's `charset` feature (which would decode such a body to UTF-8) is turned on
+        // by another crate in the build. Run with and without `--features ureq/charset`.
+        let body = b"{\"issuer\": \"caf\xe9\"}".to_vec();
+        for content_type in [
+            "application/json",
+            "application/json; charset=iso-8859-1",
+            "text/plain; charset=iso-8859-1",
+            "text/json; charset=windows-1252",
+            "text/plain; charset=utf-8",
+        ] {
+            let (port, server) = serve_as(
+                2,
+                content_type,
+                vec![
+                    (AUTHORIZATION_SERVER_WELL_KNOWN_PATH, body.clone()),
+                    (WELL_KNOWN_PATH, body.clone()),
+                ],
+            );
+            let result =
+                discover_with_timeout(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5));
+            match result {
+                Err(Error::Http { source, .. }) => {
+                    let reason = source.to_string();
+                    assert!(reason.contains("UTF-8"), "{content_type}: {reason}");
+                }
+                other => panic!("{content_type}: {other:?}"),
+            }
             assert_eq!(
                 server.join().unwrap(),
                 [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
