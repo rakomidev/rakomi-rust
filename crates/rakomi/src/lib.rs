@@ -574,7 +574,9 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
 }
 
 /// An issuer, URL or field name as an error message shows it: without user information, at most
-/// [`SHOWN_CHARS`] characters, quoted and escaped.
+/// [`SHOWN_CHARS`] characters, quoted and escaped. `{:?}` escapes every character Rust does not
+/// count as printable, which covers the Unicode categories Cc, Cf, Zl and Zp (DEL, C1 controls,
+/// NEL, bidirectional controls, U+2028 and U+2029).
 fn shown(value: &str) -> String {
     let stripped;
     let mut value = value;
@@ -1026,6 +1028,44 @@ mod tests {
             message.contains("\"https://auth.example.com\""),
             "{message}"
         );
+    }
+
+    /// Characters of the Unicode categories Cc, Cf, Zl and Zp that a message must never carry
+    /// raw: DEL, NEL, a C1 control (CSI), RIGHT-TO-LEFT OVERRIDE and LINE SEPARATOR.
+    const UNSAFE_CHARS: [char; 5] = ['\u{7f}', '\u{85}', '\u{9b}', '\u{202e}', '\u{2028}'];
+
+    #[test]
+    fn messages_escape_control_format_and_separator_characters() {
+        for c in UNSAFE_CHARS {
+            let escaped = format!("\\u{{{:x}}}", c as u32);
+
+            let mut v = metadata();
+            v["issuer"] = json!(format!("https://evil{c}.example.com"));
+            let message = parse(&v).unwrap_err().to_string();
+            assert!(!message.contains(c), "{message:?}");
+            assert!(message.contains(&escaped), "{message:?}");
+
+            let mut v = metadata();
+            v[format!("a{c}_endpoint")] = json!(1);
+            let message = parse(&v).unwrap_err().to_string();
+            assert!(!message.contains(c), "{message:?}");
+            assert!(message.contains(&escaped), "{message:?}");
+
+            let url = format!("https://auth.example.com/{c}");
+            for err in [
+                Error::UnexpectedStatus {
+                    url: url.clone(),
+                    status: 500,
+                },
+                Error::NoDocument {
+                    issuer: url.clone(),
+                },
+            ] {
+                let message = err.to_string();
+                assert!(!message.contains(c), "{message:?}");
+                assert!(message.contains(&escaped), "{message:?}");
+            }
+        }
     }
 
     #[test]
