@@ -13,7 +13,8 @@
 //! redirect, a body over 1 MiB, invalid JSON, or JSON that is not an object) moves on to the next
 //! URL. A document that is a JSON object is read: it must pass every check below, or discovery
 //! stops without trying the next URL. A document that starts as an object and nests more than 127
-//! levels deep stops discovery as well, even when it is also malformed. Then it fetches the JSON Web Key Set the configuration names
+//! levels deep, or holds a `\u` escape of an unpaired UTF-16 surrogate, stops discovery as well,
+//! even when it is also malformed. A body that is not valid UTF-8 moves on. Then it fetches the JSON Web Key Set the configuration names
 //! in `jwks_uri`.
 //!
 //! The checks applied, in this order:
@@ -153,17 +154,18 @@ impl ProviderMetadata {
 
     fn parse(expected_issuer: &str, body: &str, openid_configuration: bool) -> Result<Self, Error> {
         let issuer_host = check_issuer(expected_issuer)?;
-        if nests_too_deep(body) {
-            // A root object nested deeper than the parser goes was received as an object, so it
-            // stops discovery like any other object that fails a check, whatever else is wrong
-            // with it. Any other root is not an object and moves on to the next URL.
-            return Err(if body.trim_start().starts_with('{') {
-                Error::TooDeep
-            } else {
-                Error::Json {
+        if let Some(refusal) = refusal(body) {
+            // A root object the parser refuses for its depth or for an unpaired surrogate was
+            // received as an object, so it stops discovery like any other object that fails a
+            // check, whatever else is wrong with it. Any other root is not an object and moves on
+            // to the next URL.
+            return Err(match (body.trim_start().starts_with('{'), refusal) {
+                (true, Refusal::TooDeep) => Error::TooDeep,
+                (true, Refusal::UnpairedSurrogate) => Error::UnpairedSurrogate,
+                (false, _) => Error::Json {
                     document: Document::Configuration,
-                    source: "the document is nested too deeply".into(),
-                }
+                    source: "the document is not valid JSON".into(),
+                },
             });
         }
         let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
@@ -294,34 +296,67 @@ impl ProviderMetadata {
     }
 }
 
-/// Whether `body` opens more than [`MAX_DEPTH`] arrays and objects inside one another, counting
-/// the brackets outside strings. Counted before parsing, so the answer does not depend on how far
-/// the text is valid JSON.
-fn nests_too_deep(body: &str) -> bool {
-    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
-    for b in body.bytes() {
+/// What makes a body that starts as a JSON object one the parser refuses although it was received
+/// as an object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Refusal {
+    /// More than [`MAX_DEPTH`] arrays and objects inside one another.
+    TooDeep,
+    /// A `\u` escape of a UTF-16 surrogate that is not half of a pair.
+    UnpairedSurrogate,
+}
+
+/// Scans `body` before parsing, so the answer does not depend on how far the text is valid JSON:
+/// whether it nests more than [`MAX_DEPTH`] levels deep (counting the brackets outside strings) or
+/// holds a `\u` escape of an unpaired surrogate inside a string, whichever comes first.
+fn refusal(body: &str) -> Option<Refusal> {
+    let b = body.as_bytes();
+    let unit = |at: usize| {
+        b.get(at..at + 4)
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u16::from_str_radix(hex, 16).ok())
+    };
+    let (mut i, mut depth, mut in_string) = (0, 0usize, false);
+    while i < b.len() {
         if in_string {
-            match b {
-                _ if escaped => escaped = false,
-                b'\\' => escaped = true,
+            match b[i] {
                 b'"' => in_string = false,
+                b'\\' if b.get(i + 1) == Some(&b'u') && unit(i + 2).is_some() => {
+                    let first = unit(i + 2).unwrap_or_default();
+                    i += 6;
+                    if (0xD800..0xDC00).contains(&first) {
+                        let low = (b.get(i..i + 2) == Some(b"\\u"))
+                            .then(|| unit(i + 2))
+                            .flatten()
+                            .filter(|u| (0xDC00..0xE000).contains(u));
+                        if low.is_none() {
+                            return Some(Refusal::UnpairedSurrogate);
+                        }
+                        i += 6;
+                    } else if (0xDC00..0xE000).contains(&first) {
+                        return Some(Refusal::UnpairedSurrogate);
+                    }
+                    continue;
+                }
+                b'\\' => i += 1,
                 _ => {}
             }
-            continue;
-        }
-        match b {
-            b'"' => in_string = true,
-            b'{' | b'[' => {
-                depth += 1;
-                if depth > MAX_DEPTH {
-                    return true;
+        } else {
+            match b[i] {
+                b'"' => in_string = true,
+                b'{' | b'[' => {
+                    depth += 1;
+                    if depth > MAX_DEPTH {
+                        return Some(Refusal::TooDeep);
+                    }
                 }
+                b'}' | b']' => depth = depth.saturating_sub(1),
+                _ => {}
             }
-            b'}' | b']' => depth = depth.saturating_sub(1),
-            _ => {}
         }
+        i += 1;
     }
-    false
+    None
 }
 
 /// A JSON Web Key Set (RFC 7517, section 5).
@@ -704,6 +739,9 @@ pub enum Error {
     /// The configuration starts as a JSON object and nests arrays and objects more than 127 levels
     /// deep, whether or not the rest of it is valid JSON.
     TooDeep,
+    /// The configuration starts as a JSON object and holds a `\u` escape of a UTF-16 surrogate
+    /// that is not half of a pair, whether or not the rest of it is valid JSON.
+    UnpairedSurrogate,
     /// A document is not valid JSON of the expected shape.
     Json {
         /// The document.
@@ -771,6 +809,9 @@ impl fmt::Display for Error {
             Error::TooDeep => {
                 f.write_str("the provider configuration is a JSON object nested too deeply")
             }
+            Error::UnpairedSurrogate => f.write_str(
+                "the provider configuration is a JSON object holding an unpaired surrogate escape",
+            ),
             Error::Json { document, source } => write!(f, "invalid {document}: {source}"),
             Error::Http { url, source } => {
                 write!(f, "request to {} failed: {source}", shown(url))
@@ -1412,6 +1453,48 @@ mod tests {
             assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
             assert_eq!(requested, [AS_URL]);
         }
+    }
+
+    #[test]
+    fn an_object_with_an_unpaired_surrogate_stops_discovery() {
+        for escape in [
+            r"\ud800",
+            r"\udc00",
+            r"\ud800A",
+            r"\uDBFF\\uDC00",
+            r"\ud800x",
+        ] {
+            for body in [
+                format!(r#"{{"issuer": "{ISSUER}", "x": "{escape}"}}"#),
+                format!(r#"{{"{escape}": 1, "issuer": "{ISSUER}"}}"#),
+                format!(r#"{{"x": , "{escape}""#),
+            ] {
+                let (result, requested) = run_as(body.clone());
+                assert!(
+                    matches!(result, Err(Error::UnpairedSurrogate)),
+                    "{body}: {result:?}"
+                );
+                assert_eq!(requested, [AS_URL]);
+            }
+        }
+    }
+
+    #[test]
+    fn paired_and_escaped_backslash_u_are_not_unpaired_surrogates() {
+        for value in [r"\ud83d\ude00", r"\\ud800", r"é", r"\\😀"] {
+            let mut body = as_metadata(ISSUER).to_string();
+            body.insert_str(1, &format!(r#""x": "{value}", "#));
+            let (result, requested) = run_as(body.clone());
+            assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{body}");
+            assert_eq!(requested, [AS_URL, JWKS_URL]);
+        }
+    }
+
+    #[test]
+    fn an_array_with_an_unpaired_surrogate_falls_through() {
+        let (result, requested) = run_as(r#"["\ud800"]"#.to_owned());
+        assert_eq!(result.unwrap().metadata.issuer, ISSUER);
+        assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
     }
 
     #[test]
