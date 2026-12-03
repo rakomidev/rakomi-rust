@@ -1602,7 +1602,9 @@ mod tests {
 
     #[test]
     fn only_json_whitespace_may_come_before_an_object() {
-        for space in ["\u{a0}", "\u{3000}", "\u{2028}", "\u{feff}"] {
+        for space in [
+            "\u{b}", "\u{c}", "\u{a0}", "\u{3000}", "\u{2028}", "\u{feff}",
+        ] {
             let (result, requested) = run_as(format!("{space}{}", nested(200)));
             assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{space:?}");
             assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
