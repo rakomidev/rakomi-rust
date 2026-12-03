@@ -612,8 +612,9 @@ fn request_failed(url: &str, e: ureq::Error) -> Error {
 }
 
 /// The message of `source` as a plain reason that holds no part of `url`, whatever kind of error
-/// it is: the URL, its authority and its host are cut out, so is every other word holding "://",
-/// and the rest is escaped (an error can carry text the server sent).
+/// it is: the URL, its authority and its host are cut out in any ASCII letter case (schemes and
+/// host names are case-insensitive, and a client may print them lowercased), so is every other
+/// word holding "://", and the rest is escaped (an error can carry text the server sent).
 fn without_url(
     url: &str,
     source: &(dyn std::error::Error + 'static),
@@ -632,7 +633,7 @@ fn without_url(
     });
     for part in [Some(url), authority, host].into_iter().flatten() {
         if !part.is_empty() {
-            text = text.replace(part, "<url>");
+            text = replace_ignoring_ascii_case(&text, part, "<url>");
         }
     }
     let text = text
@@ -641,6 +642,22 @@ fn without_url(
         .collect::<Vec<_>>()
         .join(" ");
     text.escape_debug().to_string().into()
+}
+
+/// `text` with every occurrence of `part`, compared ignoring ASCII letter case, replaced by `with`.
+fn replace_ignoring_ascii_case(text: &str, part: &str, with: &str) -> String {
+    // ASCII lowercasing keeps every byte offset, so positions found in the lowercased copy are
+    // positions in `text`, and they fall on character boundaries because `part` is valid UTF-8.
+    let (haystack, needle) = (text.to_ascii_lowercase(), part.to_ascii_lowercase());
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(found) = haystack[at..].find(&needle) {
+        out.push_str(&text[at..at + found]);
+        out.push_str(with);
+        at += found + needle.len();
+    }
+    out.push_str(&text[at..]);
+    out
 }
 
 fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
@@ -1816,6 +1833,37 @@ mod tests {
             request_failed(url, ureq::Error::StatusCode(404)),
             Error::UnexpectedStatus { status: 404, .. }
         ));
+    }
+
+    #[test]
+    fn a_request_error_never_repeats_its_url_in_another_letter_case() {
+        let io = |message: &str| ureq::Error::Io(std::io::Error::other(message.to_owned()));
+        for (url, message) in [
+            (
+                "https://keys.attacker.example:8443/k",
+                "certificate not valid for name \"KEYS.Attacker.EXAMPLE\"",
+            ),
+            (
+                "HTTPS://Keys.Attacker.Example:8443/K",
+                "connect to keys.attacker.example:8443 refused",
+            ),
+            (
+                "https://Keys.Attacker.Example/k",
+                "failed for HTTPS://KEYS.ATTACKER.EXAMPLE/K",
+            ),
+        ] {
+            let err = request_failed(url, io(message));
+            let Error::Http { source, .. } = &err else {
+                panic!("{err:?}");
+            };
+            let reason = source.to_string();
+            assert!(!reason.to_lowercase().contains("attacker"), "{reason}");
+            assert!(reason.contains("<url>"), "{reason}");
+        }
+        assert_eq!(
+            replace_ignoring_ascii_case("é Host.Ä host HOST", "host", "<h>"),
+            "é <h>.Ä <h> <h>"
+        );
     }
 
     #[test]
