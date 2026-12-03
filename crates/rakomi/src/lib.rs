@@ -148,9 +148,19 @@ impl ProviderMetadata {
 
     fn parse(expected_issuer: &str, body: &str, openid_configuration: bool) -> Result<Self, Error> {
         let issuer_host = check_issuer(expected_issuer)?;
-        let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
-            document: Document::Configuration,
-            source: Box::new(e),
+        let value: Value = serde_json::from_str(body).map_err(|e| {
+            // A root object nested deeper than the parser goes was received as an object, so it
+            // stops discovery like any other object that fails a check.
+            if body.trim_start().starts_with('{')
+                && e.to_string().starts_with("recursion limit exceeded")
+            {
+                Error::TooDeep
+            } else {
+                Error::Json {
+                    document: Document::Configuration,
+                    source: Box::new(e),
+                }
+            }
         })?;
         let Value::Object(mut doc) = value else {
             return Err(Error::Json {
@@ -384,9 +394,25 @@ fn discover_using(
             issuer: issuer.to_owned(),
         }));
     };
-    let body = get(&metadata.jwks_uri)?;
+    let body = get(&metadata.jwks_uri).map_err(key_set_request_failed)?;
     let jwks = Jwks::from_json(&body)?;
     Ok(Discovery { metadata, jwks })
+}
+
+/// A failed key set request as an error that does not carry the `jwks_uri` value: the URL was
+/// read from the configuration, and error messages name such a member, never its value.
+fn key_set_request_failed(err: Error) -> Error {
+    match err {
+        Error::Http { source, .. } => Error::KeySetRequest {
+            status: None,
+            source: Some(without_url(source)),
+        },
+        Error::UnexpectedStatus { status, .. } => Error::KeySetRequest {
+            status: Some(status),
+            source: None,
+        },
+        other => other,
+    }
 }
 
 /// The discovery URLs of `issuer`, in the order [`discover`] tries them: RFC 8414 metadata, then
@@ -499,14 +525,31 @@ fn is_acceptable_url(url: &str, loopback_issuer: bool) -> bool {
     }
 }
 
-fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
-    let failed = |e: ureq::Error| match e {
+/// A failed request as an [`Error`]. The URL is kept in `url`, which the message shows cut and
+/// escaped; ureq errors that would repeat it in full get a plain reason instead.
+fn request_failed(url: &str, e: ureq::Error) -> Error {
+    match e {
         ureq::Error::Timeout(_) => Error::Timeout,
         e => Error::Http {
             url: url.to_owned(),
-            source: Box::new(e),
+            source: without_url(Box::new(e)),
         },
-    };
+    }
+}
+
+/// `source`, or a plain reason when it is a ureq error that repeats the URL it refused.
+fn without_url(
+    source: Box<dyn std::error::Error + Send + Sync>,
+) -> Box<dyn std::error::Error + Send + Sync> {
+    match source.downcast_ref::<ureq::Error>() {
+        Some(ureq::Error::BadUri(_)) => "the URL is not valid".into(),
+        Some(ureq::Error::RequireHttpsOnly(_)) => "the URL is not https".into(),
+        _ => source,
+    }
+}
+
+fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
+    let failed = |e: ureq::Error| request_failed(url, e);
     let mut response = agent
         .get(url)
         .header("Accept", "application/json")
@@ -600,6 +643,8 @@ pub enum Error {
     },
     /// The key set holds no keys.
     EmptyKeySet,
+    /// The configuration is a JSON object nested deeper than the parser accepts.
+    TooDeep,
     /// A document is not valid JSON of the expected shape.
     Json {
         /// The document.
@@ -620,6 +665,14 @@ pub enum Error {
         url: String,
         /// The status code.
         status: u16,
+    },
+    /// The request for the key set at `jwks_uri` failed. The URL is not repeated: it was read from
+    /// the configuration.
+    KeySetRequest {
+        /// The status code, when the server answered with a status other than 200.
+        status: Option<u16>,
+        /// The underlying error, when the request itself failed.
+        source: Option<Box<dyn std::error::Error + Send + Sync>>,
     },
     /// Neither discovery URL serves a document (both answered 404).
     NoDocument {
@@ -654,12 +707,29 @@ impl fmt::Display for Error {
                 write!(f, "the {document} lacks the required field `{field}`")
             }
             Error::EmptyKeySet => f.write_str("the key set holds no keys"),
+            Error::TooDeep => {
+                f.write_str("the provider configuration is a JSON object nested too deeply")
+            }
             Error::Json { document, source } => write!(f, "invalid {document}: {source}"),
             Error::Http { url, source } => {
                 write!(f, "request to {} failed: {source}", shown(url))
             }
             Error::UnexpectedStatus { url, status } => {
                 write!(f, "request to {} answered with status {status}", shown(url))
+            }
+            Error::KeySetRequest {
+                status: Some(status),
+                ..
+            } => write!(
+                f,
+                "the key set request to the configuration member \"jwks_uri\" answered with status {status}"
+            ),
+            Error::KeySetRequest { source, .. } => {
+                f.write_str("the key set request to the configuration member \"jwks_uri\" failed")?;
+                match source {
+                    Some(source) => write!(f, ": {source}"),
+                    None => Ok(()),
+                }
             }
             Error::NoDocument { issuer } => {
                 write!(f, "no discovery document found for {}", shown(issuer))
@@ -673,6 +743,10 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Error::Json { source, .. } | Error::Http { source, .. } => Some(source.as_ref()),
+            Error::KeySetRequest {
+                source: Some(source),
+                ..
+            } => Some(source.as_ref()),
             _ => None,
         }
     }
@@ -1214,6 +1288,58 @@ mod tests {
         }
     }
 
+    fn nested(depth: usize) -> String {
+        format!(
+            r#"{{"issuer": "{ISSUER}", "x": {}1{}}}"#,
+            "[".repeat(depth),
+            "]".repeat(depth)
+        )
+    }
+
+    #[test]
+    fn a_too_deep_object_stops_discovery() {
+        let (result, requested) = run_as(nested(200));
+        assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn a_too_deep_array_falls_through() {
+        let body = format!("{}1{}", "[".repeat(200), "]".repeat(200));
+        let (result, requested) = run_as(body);
+        assert_eq!(result.unwrap().metadata.issuer, ISSUER);
+        assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+    }
+
+    #[test]
+    fn malformed_json_starting_as_an_object_falls_through() {
+        for body in ["{", r#"{"issuer": "#, "{]"] {
+            let (result, requested) = run_as(body.to_owned());
+            assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{body}");
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+    }
+
+    #[test]
+    fn an_object_with_a_nul_key_is_read() {
+        let mut v = as_metadata("https://evil.example.com");
+        v["\u{0}"] = json!(1);
+        let body = v.to_string();
+        assert!(body.contains("\\u0000"), "{body}");
+        let (result, requested) = run_as(body);
+        assert!(
+            matches!(result, Err(Error::IssuerMismatch { .. })),
+            "{result:?}"
+        );
+        assert_eq!(requested, [AS_URL]);
+
+        let mut v = as_metadata(ISSUER);
+        v["a\u{0}_endpoint"] = json!(1);
+        let (result, requested) = run_as(v.to_string());
+        assert!(matches!(result, Err(Error::WrongType { .. })), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
+    }
+
     #[test]
     fn two_unreadable_documents_fail() {
         for body in ["<html>", "[]"] {
@@ -1324,6 +1450,92 @@ mod tests {
         assert!(matches!(result, Err(Error::EmptyKeySet)));
     }
 
+    /// The message of `err` and of every error in its source chain.
+    fn chain(err: &Error) -> String {
+        let mut out = err.to_string();
+        let mut source = std::error::Error::source(err);
+        while let Some(e) = source {
+            out.push_str(&format!(" / {e} / {e:?}"));
+            source = e.source();
+        }
+        out
+    }
+
+    #[test]
+    fn a_key_set_request_failure_never_shows_the_jwks_uri() {
+        let failures = [
+            Error::UnexpectedStatus {
+                url: JWKS_URL.to_owned(),
+                status: 500,
+            },
+            Error::Http {
+                url: JWKS_URL.to_owned(),
+                source: Box::new(ureq::Error::BadUri(format!("{JWKS_URL} is missing host"))),
+            },
+            Error::Http {
+                url: JWKS_URL.to_owned(),
+                source: Box::new(ureq::Error::RequireHttpsOnly(JWKS_URL.to_owned())),
+            },
+            Error::Http {
+                url: JWKS_URL.to_owned(),
+                source: Box::new(ureq::Error::ConnectionFailed),
+            },
+        ];
+        for failure in failures {
+            let (result, requested) = run(
+                ISSUER,
+                vec![
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (JWKS_URL, Err(failure)),
+                ],
+            );
+            let err = result.unwrap_err();
+            assert!(matches!(err, Error::KeySetRequest { .. }), "{err:?}");
+            let shown = chain(&err);
+            assert!(shown.contains("jwks_uri"), "{shown}");
+            assert!(!shown.contains("jwks.json"), "{shown}");
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+    }
+
+    #[test]
+    fn a_failed_request_shows_its_url_cut_and_escaped_only() {
+        let issuer = format!("https://auth.example.com/{}", "a".repeat(200));
+        let url = discovery_urls(&issuer).unwrap()[0].clone();
+        for e in [
+            ureq::Error::BadUri(format!("{url} is missing host")),
+            ureq::Error::RequireHttpsOnly(url.clone()),
+            ureq::Error::ConnectionFailed,
+        ] {
+            let err = request_failed(&url, e);
+            assert!(matches!(err, Error::Http { .. }), "{err:?}");
+            let shown = chain(&err);
+            assert!(!shown.contains(&url), "{shown}");
+            assert!(!shown.contains(&"a".repeat(81)), "{shown}");
+            assert!(shown.contains(&super::shown(&url)), "{shown}");
+            assert!(shown.contains('…'), "{shown}");
+        }
+        assert!(matches!(
+            request_failed(&url, ureq::Error::Timeout(ureq::Timeout::Global)),
+            Error::Timeout
+        ));
+    }
+
+    #[test]
+    fn a_bad_key_set_never_shows_the_jwks_uri() {
+        for body in ["not json", r#"{"keys": []}"#, r#"{"keys": [{}]}"#] {
+            let (result, _) = run(
+                ISSUER,
+                vec![
+                    (OIDC_URL, Ok(metadata().to_string())),
+                    (JWKS_URL, Ok(body.to_owned())),
+                ],
+            );
+            let shown = chain(&result.unwrap_err());
+            assert!(!shown.contains("jwks.json"), "{body}: {shown}");
+        }
+    }
+
     #[test]
     fn loopback_issuer_accepts_http_on_loopback_hosts_only() {
         let issuer = "http://localhost:3001/t/x";
@@ -1346,6 +1558,8 @@ mod tests {
             "http://auth.example.com/x",
             "http://localhost.:3001/x",
             "http://[0:0:0:0:0:0:0:1]/x",
+            "http://127.0.0.1.evil.com/x",
+            "http://[::ffff:127.0.0.1]/x",
         ] {
             let mut v = as_metadata(issuer);
             v["userinfo_endpoint"] = json!(url);
@@ -1372,7 +1586,14 @@ mod tests {
 
     #[test]
     fn issuers_that_only_look_local_make_no_request() {
-        for issuer in ["http://localhost.:3001", "http://::1", "http://127.0.0.2"] {
+        for issuer in [
+            "http://localhost.:3001",
+            "http://::1",
+            "http://127.0.0.2",
+            "http://127.0.0.1.evil.com",
+            "http://[::ffff:127.0.0.1]",
+            "http://[::ffff:127.0.0.1]:3001",
+        ] {
             let (result, requested) = run(issuer, vec![]);
             assert!(
                 matches!(result, Err(Error::InvalidIssuer(_))),

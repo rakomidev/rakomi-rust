@@ -2,6 +2,22 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
+## 0.2.1
+
+Security: error messages do not repeat the `jwks_uri` read from the configuration.
+
+- A failed key set request gives the new `Error::KeySetRequest`, which names the member `jwks_uri` and carries
+  the status or the underlying error, but not the URL. Errors from the HTTP client that repeat a URL they
+  refused are replaced by a plain reason.
+- A failed request for a discovery URL no longer repeats that URL in full through the HTTP client's error; the
+  message shows it only cut at 80 characters and escaped, like an issuer.
+- A configuration that is a JSON object nested deeper than the parser accepts was received as an object, so it
+  stops discovery with the new `Error::TooDeep` instead of moving on to the next well-known URL, as in the other
+  Rakomi SDKs. Malformed JSON and a root that is not an object still move on.
+- Tests pin that `127.0.0.1.evil.com` and `[::ffff:127.0.0.1]` are not loopback hosts, and that an object with a
+  `\u0000` key is read. Loopback stays exactly `localhost`, `127.0.0.1` and `[::1]`; other `127.0.0.0/8`
+  addresses are deliberately not included.
+
 ## 0.2.0
 
 Security: discovery checks every document it reads in full, and a failed check stops it.
