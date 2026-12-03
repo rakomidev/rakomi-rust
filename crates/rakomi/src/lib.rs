@@ -174,7 +174,7 @@ impl ProviderMetadata {
         }
         let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
             document: Document::Configuration,
-            source: Box::new(e),
+            source: parse_reason(&e),
         })?;
         let Value::Object(mut doc) = value else {
             return Err(Error::Json {
@@ -394,13 +394,24 @@ impl Jwks {
     pub fn from_json(body: &str) -> Result<Self, Error> {
         let jwks: Jwks = serde_json::from_str(body).map_err(|e| Error::Json {
             document: Document::KeySet,
-            source: Box::new(e),
+            source: parse_reason(&e),
         })?;
         if jwks.keys.is_empty() {
             return Err(Error::EmptyKeySet);
         }
         Ok(jwks)
     }
+}
+
+/// The parser's message as a plain reason: it can quote a value from the document (`invalid
+/// type: string "…"`), so it is cut at [`SHOWN_CHARS`] characters and escaped like an issuer.
+fn parse_reason(e: &serde_json::Error) -> Box<dyn std::error::Error + Send + Sync> {
+    let text = e.to_string();
+    let mut out: String = text.chars().take(SHOWN_CHARS).collect();
+    if text.chars().count() > SHOWN_CHARS {
+        out.push('…');
+    }
+    out.escape_debug().to_string().into()
 }
 
 /// Fetches and checks the provider configuration of `issuer` and its key set, within
@@ -768,7 +779,7 @@ pub enum Error {
     Json {
         /// The document.
         document: Document,
-        /// The parse error.
+        /// Why: the parser's message cut at 80 characters and escaped, or a plain reason.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
     /// The request failed: connection, TLS or body too large.
@@ -1863,6 +1874,47 @@ mod tests {
         assert_eq!(
             replace_ignoring_ascii_case("é Host.Ä host HOST", "host", "<h>"),
             "é <h>.Ä <h> <h>"
+        );
+    }
+
+    #[test]
+    fn a_parser_message_is_cut_and_escaped() {
+        let long = "x".repeat(200);
+        for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
+            for body in [
+                json!({"keys": [{"kty": 5}], "x": 1}).to_string(),
+                json!({"keys": format!("{c}{long}")}).to_string(),
+                json!({"keys": [{"kty": "RSA", "use": [format!("{c}{long}")]}]}).to_string(),
+            ] {
+                let err = Jwks::from_json(&body).unwrap_err();
+                assert!(
+                    matches!(
+                        err,
+                        Error::Json {
+                            document: Document::KeySet,
+                            ..
+                        }
+                    ),
+                    "{err:?}"
+                );
+                let shown = chain(&err);
+                assert!(!shown.contains(c), "{shown:?}");
+                assert!(!shown.contains(&"x".repeat(81)), "{shown}");
+            }
+        }
+        let Error::Json { source, .. } =
+            Jwks::from_json(&json!({"keys": long}).to_string()).unwrap_err()
+        else {
+            unreachable!()
+        };
+        let reason = source.to_string();
+        assert!(reason.starts_with("invalid type: string"), "{reason}");
+        assert!(reason.ends_with('…'), "{reason}");
+        // Escaping turns each quote into a backslash and a quote; count the cut text itself.
+        assert_eq!(
+            reason.replace("\\\"", "\"").chars().count(),
+            SHOWN_CHARS + 1,
+            "{reason}"
         );
     }
 
