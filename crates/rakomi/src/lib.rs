@@ -158,8 +158,12 @@ impl ProviderMetadata {
             // A root object the parser refuses for its depth or for an unpaired surrogate was
             // received as an object, so it stops discovery like any other object that fails a
             // check, whatever else is wrong with it. Any other root is not an object and moves on
-            // to the next URL.
-            return Err(match (body.trim_start().starts_with('{'), refusal) {
+            // to the next URL. Only JSON whitespace (RFC 8259, section 2) may come before the
+            // "{"; a body opening with other Unicode whitespace is not an object.
+            let starts_as_object = body
+                .trim_start_matches([' ', '\t', '\n', '\r'])
+                .starts_with('{');
+            return Err(match (starts_as_object, refusal) {
                 (true, Refusal::TooDeep) => Error::TooDeep,
                 (true, Refusal::UnpairedSurrogate) => Error::UnpairedSurrogate,
                 (false, _) => Error::Json {
@@ -1526,6 +1530,18 @@ mod tests {
         let (result, requested) = run_as(body);
         assert_eq!(result.unwrap().metadata.issuer, ISSUER);
         assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+    }
+
+    #[test]
+    fn only_json_whitespace_may_come_before_an_object() {
+        for space in ["\u{a0}", "\u{3000}", "\u{2028}", "\u{feff}"] {
+            let (result, requested) = run_as(format!("{space}{}", nested(200)));
+            assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{space:?}");
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+        let (result, requested) = run_as(format!(" \t\r\n{}", nested(200)));
+        assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
+        assert_eq!(requested, [AS_URL]);
     }
 
     #[test]
