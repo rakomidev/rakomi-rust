@@ -12,7 +12,8 @@
 //! A URL whose document cannot be fetched or read (a failed request, a status other than 200, a
 //! redirect, a body over 1 MiB, invalid JSON, or JSON that is not an object) moves on to the next
 //! URL. A document that is a JSON object is read: it must pass every check below, or discovery
-//! stops without trying the next URL. Then it fetches the JSON Web Key Set the configuration names
+//! stops without trying the next URL. A document that starts as an object and nests more than 127
+//! levels deep stops discovery as well, even when it is also malformed. Then it fetches the JSON Web Key Set the configuration names
 //! in `jwks_uri`.
 //!
 //! The checks applied, in this order:
@@ -65,6 +66,10 @@ const AUTHORIZATION_SERVER_WELL_KNOWN_PATH: &str = "/.well-known/oauth-authoriza
 
 /// Hosts plain `http` is accepted for, compared after ASCII lowercasing.
 const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+
+/// Deepest nesting of arrays and objects a configuration may have. serde_json parses up to 127
+/// levels, so a document within this depth never meets the parser's own recursion limit.
+const MAX_DEPTH: usize = 127;
 
 /// Longest issuer or URL an error message shows, in characters.
 const SHOWN_CHARS: usize = 80;
@@ -148,19 +153,22 @@ impl ProviderMetadata {
 
     fn parse(expected_issuer: &str, body: &str, openid_configuration: bool) -> Result<Self, Error> {
         let issuer_host = check_issuer(expected_issuer)?;
-        let value: Value = serde_json::from_str(body).map_err(|e| {
+        if nests_too_deep(body) {
             // A root object nested deeper than the parser goes was received as an object, so it
-            // stops discovery like any other object that fails a check.
-            if body.trim_start().starts_with('{')
-                && e.to_string().starts_with("recursion limit exceeded")
-            {
+            // stops discovery like any other object that fails a check, whatever else is wrong
+            // with it. Any other root is not an object and moves on to the next URL.
+            return Err(if body.trim_start().starts_with('{') {
                 Error::TooDeep
             } else {
                 Error::Json {
                     document: Document::Configuration,
-                    source: Box::new(e),
+                    source: "the document is nested too deeply".into(),
                 }
-            }
+            });
+        }
+        let value: Value = serde_json::from_str(body).map_err(|e| Error::Json {
+            document: Document::Configuration,
+            source: Box::new(e),
         })?;
         let Value::Object(mut doc) = value else {
             return Err(Error::Json {
@@ -284,6 +292,36 @@ impl ProviderMetadata {
             other: doc,
         })
     }
+}
+
+/// Whether `body` opens more than [`MAX_DEPTH`] arrays and objects inside one another, counting
+/// the brackets outside strings. Counted before parsing, so the answer does not depend on how far
+/// the text is valid JSON.
+fn nests_too_deep(body: &str) -> bool {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    for b in body.bytes() {
+        if in_string {
+            match b {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'{' | b'[' => {
+                depth += 1;
+                if depth > MAX_DEPTH {
+                    return true;
+                }
+            }
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    false
 }
 
 /// A JSON Web Key Set (RFC 7517, section 5).
@@ -645,7 +683,8 @@ pub enum Error {
     },
     /// The key set holds no keys.
     EmptyKeySet,
-    /// The configuration is a JSON object nested deeper than the parser accepts.
+    /// The configuration starts as a JSON object and nests arrays and objects more than 127 levels
+    /// deep, whether or not the rest of it is valid JSON.
     TooDeep,
     /// A document is not valid JSON of the expected shape.
     Json {
@@ -1341,6 +1380,41 @@ mod tests {
         let (result, requested) = run_as(nested(200));
         assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
         assert_eq!(requested, [AS_URL]);
+    }
+
+    #[test]
+    fn a_too_deep_and_malformed_object_stops_discovery() {
+        for body in [
+            format!("{{\"x\": {}", "[".repeat(200)),
+            format!("{{\"x\": ,{}", "{\"a\":".repeat(200)),
+        ] {
+            let (result, requested) = run_as(body);
+            assert!(matches!(result, Err(Error::TooDeep)), "{result:?}");
+            assert_eq!(requested, [AS_URL]);
+        }
+    }
+
+    #[test]
+    fn brackets_in_strings_do_not_count_as_depth() {
+        let mut v = as_metadata(ISSUER);
+        v["x"] = json!("[{".repeat(500));
+        let (result, requested) = run_as(v.to_string());
+        assert_eq!(result.unwrap().metadata.issuer, ISSUER);
+        assert_eq!(requested, [AS_URL, JWKS_URL]);
+    }
+
+    #[test]
+    fn an_object_as_deep_as_the_limit_is_read() {
+        // nested(n) holds n arrays inside the root object.
+        let m = ProviderMetadata::from_json(ISSUER, &nested(MAX_DEPTH - 1)).unwrap_err();
+        assert!(
+            matches!(m, Error::MissingField { .. }),
+            "{m:?}: the parser must accept MAX_DEPTH levels"
+        );
+        assert!(matches!(
+            ProviderMetadata::from_json(ISSUER, &nested(MAX_DEPTH)),
+            Err(Error::TooDeep)
+        ));
     }
 
     #[test]
