@@ -14,8 +14,9 @@
 //! URL. A document that is a JSON object is read: it must pass every check below, or discovery
 //! stops without trying the next URL. A document that starts as an object and nests more than 127
 //! levels deep, or holds a `\u` escape of an unpaired UTF-16 surrogate, stops discovery as well,
-//! even when it is also malformed. A body that is not valid UTF-8 moves on. Then it fetches the JSON Web Key Set the configuration names
-//! in `jwks_uri`.
+//! even when it is also malformed. A body that is not valid UTF-8, or a `text/*` body naming a
+//! charset other than UTF-8, moves on. Then it fetches the JSON Web Key Set the configuration
+//! names in `jwks_uri`.
 //!
 //! The checks applied, in this order:
 //!
@@ -643,9 +644,7 @@ fn without_url(
         }
     });
     for part in [Some(url), authority, host].into_iter().flatten() {
-        if !part.is_empty() {
-            text = replace_ignoring_ascii_case(&text, part, "<url>");
-        }
+        text = replace_ignoring_ascii_case(&text, part, "<url>");
     }
     let text = text
         .split(' ')
@@ -656,7 +655,11 @@ fn without_url(
 }
 
 /// `text` with every occurrence of `part`, compared ignoring ASCII letter case, replaced by `with`.
+/// An empty `part` occurs nowhere: `text` is returned unchanged.
 fn replace_ignoring_ascii_case(text: &str, part: &str, with: &str) -> String {
+    if part.is_empty() {
+        return text.to_owned();
+    }
     // ASCII lowercasing keeps every byte offset, so positions found in the lowercased copy are
     // positions in `text`, and they fall on character boundaries because `part` is valid UTF-8.
     let (haystack, needle) = (text.to_ascii_lowercase(), part.to_ascii_lowercase());
@@ -688,12 +691,45 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
             status,
         });
     }
-    response
-        .body_mut()
+    // The body is checked as UTF-8 here, never by ureq: with ureq's `charset` feature (which any
+    // other crate in a build can turn on) a `text/*` body naming another charset would be
+    // decoded to UTF-8, so a body that is not valid UTF-8 would be read instead of moving on. Such
+    // a body is refused before it is read, whether that feature is on or off.
+    let body = response.body_mut();
+    let names_another_charset = body.mime_type().is_some_and(|m| m.starts_with("text/"))
+        && body.charset().is_some_and(|c| !is_utf8_label(c));
+    if names_another_charset {
+        return Err(not_utf8(url, "body names a charset other than UTF-8"));
+    }
+    let bytes = body
         .with_config()
         .limit(MAX_BODY_BYTES)
-        .read_to_string()
-        .map_err(failed)
+        .read_to_vec()
+        .map_err(failed)?;
+    String::from_utf8(bytes).map_err(|_| not_utf8(url, "body is not valid UTF-8"))
+}
+
+/// A body that is not UTF-8 as a failed request, so discovery moves on to the next URL.
+fn not_utf8(url: &str, reason: &'static str) -> Error {
+    Error::Http {
+        url: url.to_owned(),
+        source: reason.into(),
+    }
+}
+
+/// Whether `label` (a `charset` parameter) names UTF-8, by the labels of the WHATWG Encoding
+/// Standard, ignoring ASCII case and surrounding whitespace.
+fn is_utf8_label(label: &str) -> bool {
+    const UTF8_LABELS: [&str; 6] = [
+        "unicode-1-1-utf-8",
+        "unicode11utf8",
+        "unicode20utf8",
+        "utf-8",
+        "utf8",
+        "x-unicode20utf8",
+    ];
+    let label = label.trim_matches(|c: char| c.is_ascii_whitespace());
+    UTF8_LABELS.iter().any(|l| l.eq_ignore_ascii_case(label))
 }
 
 /// An issuer, URL or field name as an error message shows it: without user information, at most
@@ -1566,7 +1602,9 @@ mod tests {
 
     #[test]
     fn only_json_whitespace_may_come_before_an_object() {
-        for space in ["\u{a0}", "\u{3000}", "\u{2028}", "\u{feff}"] {
+        for space in [
+            "\u{b}", "\u{c}", "\u{a0}", "\u{3000}", "\u{2028}", "\u{feff}",
+        ] {
             let (result, requested) = run_as(format!("{space}{}", nested(200)));
             assert_eq!(result.unwrap().metadata.issuer, ISSUER, "{space:?}");
             assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
@@ -1878,6 +1916,22 @@ mod tests {
     }
 
     #[test]
+    fn replacing_an_empty_part_returns_the_text_unchanged() {
+        // Run in a thread: an empty part used to loop for ever, and the test fails, not hangs.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send([
+                replace_ignoring_ascii_case("a Host b", "", "<h>"),
+                replace_ignoring_ascii_case("", "", "<h>"),
+            ]);
+        });
+        let replaced = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("replacing an empty part did not end");
+        assert_eq!(replaced, ["a Host b", ""]);
+    }
+
+    #[test]
     fn a_parser_message_is_cut_and_escaped() {
         let long = "x".repeat(200);
         for c in UNSAFE_CHARS.into_iter().chain(UNASSIGNED_AND_PRIVATE_USE) {
@@ -2069,19 +2123,42 @@ mod tests {
     }
 
     /// A loopback server answering each request by its path from `routes` (status 200 and the
-    /// body; 404 for any other path), until `count` requests were served. Returns the port and
-    /// a handle yielding the requested paths.
+    /// body; 404 for any other path), until `count` requests were served or [`SERVE_LIMIT`]
+    /// passed, so a test expecting more requests than it gets fails instead of hanging.
+    /// Returns the port and a handle yielding the requested paths.
     fn serve(
         count: usize,
         routes: Vec<(&'static str, Vec<u8>)>,
     ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        serve_as(count, "application/json", routes)
+    }
+
+    /// How long [`serve`] waits for the requests it expects.
+    const SERVE_LIMIT: Duration = Duration::from_secs(10);
+
+    /// Like [`serve`], answering with `content_type` as the `Content-Type`.
+    fn serve_as(
+        count: usize,
+        content_type: &'static str,
+        routes: Vec<(&'static str, Vec<u8>)>,
+    ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
         let handle = std::thread::spawn(move || {
+            let until = Instant::now() + SERVE_LIMIT;
             let mut paths = Vec::new();
-            for stream in listener.incoming().take(count) {
-                let mut stream = stream.unwrap();
+            while paths.len() < count && Instant::now() < until {
+                let mut stream = match listener.accept() {
+                    Ok((stream, _)) => stream,
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(e) => panic!("{e}"),
+                };
+                stream.set_nonblocking(false).unwrap();
                 let mut buf = [0u8; 4096];
                 let n = stream.read(&mut buf).unwrap_or(0);
                 let head = String::from_utf8_lossy(&buf[..n]);
@@ -2089,7 +2166,7 @@ mod tests {
                 let response = match routes.iter().find(|(p, _)| *p == path) {
                     Some((_, body)) => {
                         let mut r = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                             body.len()
                         )
                         .into_bytes();
@@ -2122,6 +2199,44 @@ mod tests {
             let result =
                 discover_with_timeout(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5));
             assert!(matches!(result, Err(Error::Http { .. })), "{result:?}");
+            assert_eq!(
+                server.join().unwrap(),
+                [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
+            );
+        }
+    }
+
+    #[test]
+    fn a_non_utf8_body_falls_through_whatever_charset_it_names() {
+        // The body is read as bytes and checked as UTF-8 by the SDK itself, and a `text/*` body
+        // naming another charset is refused before it is read, so the result does not depend on
+        // whether ureq's `charset` feature (which would decode such a body to UTF-8) is turned on
+        // by another crate in the build. Run with and without `--features ureq/charset`.
+        let body = b"{\"issuer\": \"caf\xe9\"}".to_vec();
+        for content_type in [
+            "application/json",
+            "application/json; charset=iso-8859-1",
+            "text/plain; charset=iso-8859-1",
+            "text/json; charset=windows-1252",
+            "text/plain; charset=utf-8",
+        ] {
+            let (port, server) = serve_as(
+                2,
+                content_type,
+                vec![
+                    (AUTHORIZATION_SERVER_WELL_KNOWN_PATH, body.clone()),
+                    (WELL_KNOWN_PATH, body.clone()),
+                ],
+            );
+            let result =
+                discover_with_timeout(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5));
+            match result {
+                Err(Error::Http { source, .. }) => {
+                    let reason = source.to_string();
+                    assert!(reason.contains("UTF-8"), "{content_type}: {reason}");
+                }
+                other => panic!("{content_type}: {other:?}"),
+            }
             assert_eq!(
                 server.join().unwrap(),
                 [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
