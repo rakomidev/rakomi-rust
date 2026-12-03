@@ -36,5 +36,10 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      # Another crate in a build can turn on ureq's `charset` feature, which decodes some bodies
+      # before the SDK reads them; the discovery tests must hold with it on as well.
+      - name: Test with ureq's charset feature
+        run: cargo test --package rakomi --locked --features ureq/charset
+
       - name: Package dry run
         run: cargo publish --dry-run --locked --workspace

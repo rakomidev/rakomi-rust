@@ -14,8 +14,8 @@
 //! URL. A document that is a JSON object is read: it must pass every check below, or discovery
 //! stops without trying the next URL. A document that starts as an object and nests more than 127
 //! levels deep, or holds a `\u` escape of an unpaired UTF-16 surrogate, stops discovery as well,
-//! even when it is also malformed. A body that is not valid UTF-8, or a `text/*` body naming a
-//! charset other than UTF-8, moves on. Then it fetches the JSON Web Key Set the configuration
+//! even when it is also malformed. A body that is not valid UTF-8 moves on, whatever charset its
+//! `Content-Type` names; a valid UTF-8 body is read and checked whatever charset it names. Then it fetches the JSON Web Key Set the configuration
 //! names in `jwks_uri`.
 //!
 //! The checks applied, in this order:
@@ -466,15 +466,14 @@ fn discover_using(
                 found = Some(metadata);
                 break;
             }
+            // A deadline that passed while a request still answered (another status, a body
+            // over the cap or not a document) ends discovery with the timeout: never a fall-through
+            // to the next URL, nor that answer's error after the last one.
+            Err(err) if falls_through(&err) && Instant::now() >= deadline => {
+                return Err(Error::Timeout)
+            }
             Err(err) if is_not_found(&err) => {}
-            Err(
-                err @ (Error::Http { .. }
-                | Error::UnexpectedStatus { .. }
-                | Error::Json {
-                    document: Document::Configuration,
-                    ..
-                }),
-            ) => last_error = Some(err),
+            Err(err) if falls_through(&err) => last_error = Some(err),
             Err(err) => return Err(err),
         }
     }
@@ -483,9 +482,34 @@ fn discover_using(
             issuer: issuer.to_owned(),
         }));
     };
-    let body = get(&metadata.jwks_uri).map_err(key_set_request_failed)?;
-    let jwks = Jwks::from_json(&body)?;
+    // A key set request that fails once the deadline has passed (another status, a body over the
+    // cap or not a key set) ends discovery with the timeout, as a discovery URL does.
+    let timed_out = |err: Error| {
+        if Instant::now() >= deadline {
+            Error::Timeout
+        } else {
+            err
+        }
+    };
+    let body = get(&metadata.jwks_uri)
+        .map_err(key_set_request_failed)
+        .map_err(timed_out)?;
+    let jwks = Jwks::from_json(&body).map_err(timed_out)?;
     Ok(Discovery { metadata, jwks })
+}
+
+/// Whether a discovery URL's failure moves on to the next URL: the document could not be
+/// fetched or read (a 404 included).
+fn falls_through(err: &Error) -> bool {
+    matches!(
+        err,
+        Error::Http { .. }
+            | Error::UnexpectedStatus { .. }
+            | Error::Json {
+                document: Document::Configuration,
+                ..
+            }
+    )
 }
 
 /// A failed key set request as an error that does not carry the `jwks_uri` value: the URL was
@@ -691,15 +715,17 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
             status,
         });
     }
-    // The body is checked as UTF-8 here, never by ureq: with ureq's `charset` feature (which any
-    // other crate in a build can turn on) a `text/*` body naming another charset would be
-    // decoded to UTF-8, so a body that is not valid UTF-8 would be read instead of moving on. Such
-    // a body is refused before it is read, whether that feature is on or off.
+    // The body is checked as UTF-8 here, on the bytes the server sent, whatever charset its
+    // `Content-Type` names: a valid UTF-8 body is read and checked like any other, a body that is
+    // not valid UTF-8 moves on. ureq's `charset` feature (off here, but any other crate in a build
+    // can turn it on) would decode a `text/*` body naming another charset to UTF-8 before the SDK
+    // sees it, so the raw bytes cannot be had; only then is the body refused unread, as not UTF-8.
     let body = response.body_mut();
-    let names_another_charset = body.mime_type().is_some_and(|m| m.starts_with("text/"))
-        && body.charset().is_some_and(|c| !is_utf8_label(c));
-    if names_another_charset {
-        return Err(not_utf8(url, "body names a charset other than UTF-8"));
+    if client_transcodes(body.mime_type(), body.charset()) {
+        return Err(not_utf8(
+            url,
+            "body names a charset the HTTP client decodes, so its bytes cannot be checked as UTF-8",
+        ));
     }
     let bytes = body
         .with_config()
@@ -717,19 +743,21 @@ fn not_utf8(url: &str, reason: &'static str) -> Error {
     }
 }
 
-/// Whether `label` (a `charset` parameter) names UTF-8, by the labels of the WHATWG Encoding
-/// Standard, ignoring ASCII case and surrounding whitespace.
-fn is_utf8_label(label: &str) -> bool {
-    const UTF8_LABELS: [&str; 6] = [
-        "unicode-1-1-utf-8",
-        "unicode11utf8",
-        "unicode20utf8",
-        "utf-8",
-        "utf8",
-        "x-unicode20utf8",
-    ];
-    let label = label.trim_matches(|c: char| c.is_ascii_whitespace());
-    UTF8_LABELS.iter().any(|l| l.eq_ignore_ascii_case(label))
+/// Whether ureq, as built here, would hand over a response body with this MIME type and charset
+/// as other bytes than the server sent (only with its `charset` feature, for a `text/*` body
+/// naming a charset it knows other than UTF-8). Asked of ureq itself by reading a probe body built
+/// with the same `Content-Type` parts, so the answer follows ureq's own rules (labels, quoting)
+/// and whichever features are on, with no list kept here.
+fn client_transcodes(mime_type: Option<&str>, charset: Option<&str>) -> bool {
+    const PROBE: &[u8] = b"\xc3\xa9";
+    let (Some(mime_type), Some(charset)) = (mime_type, charset) else {
+        return false;
+    };
+    let mut probe = ureq::Body::builder()
+        .mime_type(mime_type)
+        .charset(charset)
+        .data(PROBE);
+    probe.read_to_vec().map_or(true, |read| read != PROBE)
 }
 
 /// An issuer, URL or field name as an error message shows it: without user information, at most
@@ -1753,6 +1781,87 @@ mod tests {
         assert_eq!(requested, [AS_URL]);
     }
 
+    /// How a fake transport answers a URL.
+    type Answer = fn(&str) -> Result<String, Error>;
+
+    /// Discovery where the URL at `late` answers `answer` only after the deadline has passed,
+    /// every URL before it answers 404 and every URL after it a valid document or key set.
+    fn answered_after_the_deadline(
+        late: &str,
+        answer: Answer,
+    ) -> (Result<Discovery, Error>, Vec<String>) {
+        let deadline = Instant::now() + Duration::from_millis(50);
+        let mut requested = Vec::new();
+        let result = discover_using(ISSUER, deadline, |url, _| {
+            requested.push(url.to_owned());
+            if url == late {
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                return answer(url);
+            }
+            match url {
+                OIDC_URL => Ok(metadata().to_string()),
+                JWKS_URL => Ok(key_set()),
+                _ => Err(not_found(url)),
+            }
+        });
+        (result, requested)
+    }
+
+    #[test]
+    fn a_deadline_passed_during_an_answer_that_moves_on_is_the_timeout() {
+        // Whatever unreadable answer a request still gives once the deadline has passed, on the
+        // first URL or the last one, discovery ends with the timeout: no next URL, and not the
+        // answer's own error.
+        let answers: [Answer; 5] = [
+            |url| Err(not_found(url)),
+            |url| {
+                Err(Error::UnexpectedStatus {
+                    url: url.to_owned(),
+                    status: 500,
+                })
+            },
+            |url| Err(not_utf8(url, "body is not valid UTF-8")),
+            |_| Ok("not json".to_owned()),
+            |_| Ok("[]".to_owned()),
+        ];
+        for (i, answer) in answers.into_iter().enumerate() {
+            for late in [AS_URL, OIDC_URL] {
+                let (result, requested) = answered_after_the_deadline(late, answer);
+                assert!(
+                    matches!(result, Err(Error::Timeout)),
+                    "answer {i} at {late}: {result:?}"
+                );
+                assert_eq!(requested.last().map(String::as_str), Some(late));
+            }
+        }
+    }
+
+    #[test]
+    fn a_deadline_passed_during_a_key_set_answer_is_the_timeout() {
+        // Whatever failed answer the jwks_uri request still gives once the deadline has passed,
+        // discovery ends with the timeout, not the key set error.
+        let answers: [Answer; 5] = [
+            |url| Err(not_found(url)),
+            |url| {
+                Err(Error::UnexpectedStatus {
+                    url: url.to_owned(),
+                    status: 503,
+                })
+            },
+            |url| Err(not_utf8(url, "body is not valid UTF-8")),
+            |_| Ok("not json".to_owned()),
+            |_| Ok(json!({"keys": []}).to_string()),
+        ];
+        for (i, answer) in answers.into_iter().enumerate() {
+            let (result, requested) = answered_after_the_deadline(JWKS_URL, answer);
+            assert!(
+                matches!(result, Err(Error::Timeout)),
+                "answer {i}: {result:?}"
+            );
+            assert_eq!(requested, [AS_URL, OIDC_URL, JWKS_URL]);
+        }
+    }
+
     #[test]
     fn a_key_set_failure_stops_discovery() {
         let (result, _) = run(
@@ -2142,10 +2251,23 @@ mod tests {
         content_type: &'static str,
         routes: Vec<(&'static str, Vec<u8>)>,
     ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        let (issuer, handle) = serve_issuer(count, content_type, |_| routes);
+        let port = issuer.rsplit(':').next().unwrap().parse().unwrap();
+        (port, handle)
+    }
+
+    /// Like [`serve_as`], with the routes made from the server's own issuer
+    /// (`http://127.0.0.1:<port>`), which it returns.
+    fn serve_issuer(
+        count: usize,
+        content_type: &'static str,
+        routes: impl FnOnce(&str) -> Vec<(&'static str, Vec<u8>)>,
+    ) -> (String, std::thread::JoinHandle<Vec<String>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
-        let port = listener.local_addr().unwrap().port();
+        let issuer = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let routes = routes(&issuer);
         let handle = std::thread::spawn(move || {
             let until = Instant::now() + SERVE_LIMIT;
             let mut paths = Vec::new();
@@ -2183,7 +2305,7 @@ mod tests {
             }
             paths
         });
-        (port, handle)
+        (issuer, handle)
     }
 
     #[test]
@@ -2208,10 +2330,10 @@ mod tests {
 
     #[test]
     fn a_non_utf8_body_falls_through_whatever_charset_it_names() {
-        // The body is read as bytes and checked as UTF-8 by the SDK itself, and a `text/*` body
-        // naming another charset is refused before it is read, so the result does not depend on
-        // whether ureq's `charset` feature (which would decode such a body to UTF-8) is turned on
-        // by another crate in the build. Run with and without `--features ureq/charset`.
+        // The body is read as bytes and checked as UTF-8 by the SDK itself. With ureq's
+        // `charset` feature (which another crate in a build can turn on, and which CI turns on in
+        // a second test run) a `text/*` body naming another charset would be decoded to valid
+        // UTF-8; such a body is refused unread, so it still moves on.
         let body = b"{\"issuer\": \"caf\xe9\"}".to_vec();
         for content_type in [
             "application/json",
@@ -2242,6 +2364,116 @@ mod tests {
                 [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
             );
         }
+    }
+
+    /// A configuration and key set for the loopback issuer `issuer`, whose `jwks_uri` is
+    /// [`LOOPBACK_JWKS_PATH`] and whose `userinfo_endpoint` holds a non-ASCII character.
+    fn loopback_routes(issuer: &str, document_issuer: &str) -> Vec<(&'static str, Vec<u8>)> {
+        let mut doc = as_metadata(document_issuer);
+        doc["jwks_uri"] = json!(format!("{issuer}{LOOPBACK_JWKS_PATH}"));
+        doc["authorization_endpoint"] = json!(format!("{issuer}/authorize"));
+        doc["token_endpoint"] = json!(format!("{issuer}/token"));
+        doc["userinfo_endpoint"] = json!(format!("{issuer}/user/caf\u{e9}"));
+        vec![
+            (
+                AUTHORIZATION_SERVER_WELL_KNOWN_PATH,
+                doc.to_string().into_bytes(),
+            ),
+            (LOOPBACK_JWKS_PATH, key_set().into_bytes()),
+        ]
+    }
+
+    const LOOPBACK_JWKS_PATH: &str = "/jwks";
+
+    #[test]
+    fn a_valid_utf8_body_is_read_whatever_charset_it_names() {
+        // A UTF-8 body is read and checked like any other whatever charset its `Content-Type`
+        // names: the configuration (with a non-ASCII character) and its key set are taken.
+        for content_type in [
+            "application/json",
+            "application/json; charset=utf-8",
+            "application/json; charset=\"UTF-8\"",
+            "application/json; charset=iso-8859-1",
+            "text/plain; charset=\"UTF-8\"",
+            "text/plain; charset=utf-8",
+        ] {
+            let (issuer, server) =
+                serve_issuer(2, content_type, |issuer| loopback_routes(issuer, issuer));
+            let result = discover_with_timeout(&issuer, Duration::from_secs(5));
+            let discovery = result.unwrap_or_else(|e| panic!("{content_type}: {e:?}"));
+            assert!(
+                discovery
+                    .metadata
+                    .userinfo_endpoint
+                    .unwrap()
+                    .ends_with("/user/caf\u{e9}"),
+                "{content_type}"
+            );
+            assert_eq!(
+                server.join().unwrap(),
+                [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, LOOPBACK_JWKS_PATH]
+            );
+        }
+    }
+
+    #[test]
+    fn a_valid_utf8_object_naming_another_charset_stops_on_its_checks() {
+        // A UTF-8 body naming another charset is read, so a failed check stops discovery: the
+        // next URL is not tried. Only a `text/*` body that ureq itself decodes (its `charset`
+        // feature on) cannot be checked, and moves on.
+        for content_type in [
+            "application/json; charset=iso-8859-1",
+            "application/json; charset=windows-1252",
+            "text/plain; charset=iso-8859-1",
+            "text/json; charset=windows-1252",
+        ] {
+            let mime = content_type.split(';').next().unwrap();
+            let charset = content_type.split("charset=").nth(1);
+            let decoded_by_client = client_transcodes(Some(mime), charset);
+            let (issuer, server) = serve_issuer(
+                if decoded_by_client { 2 } else { 1 },
+                content_type,
+                |issuer| loopback_routes(issuer, &format!("{issuer}/caf\u{e9}")),
+            );
+            let result = discover_with_timeout(&issuer, Duration::from_secs(5));
+            let requested = server.join().unwrap();
+            if decoded_by_client {
+                assert!(mime.starts_with("text/"), "{content_type}");
+                assert!(matches!(result, Err(Error::Http { .. })), "{result:?}");
+                assert_eq!(
+                    requested,
+                    [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
+                );
+            } else {
+                assert!(
+                    matches!(result, Err(Error::IssuerMismatch { .. })),
+                    "{content_type}: {result:?}"
+                );
+                assert_eq!(requested, [AUTHORIZATION_SERVER_WELL_KNOWN_PATH]);
+            }
+        }
+    }
+
+    #[test]
+    fn the_client_decodes_no_body_but_a_text_body_naming_a_charset_it_knows() {
+        // Whatever ureq's features, it never decodes a non-`text/*` body or one naming UTF-8 in
+        // any form ureq accepts or ignores, so such bodies are always read as sent.
+        for (mime, charset) in [
+            ("application/json", Some("iso-8859-1")),
+            ("application/json", Some("utf-16")),
+            ("text/plain", None),
+            ("text/plain", Some("utf-8")),
+            ("text/plain", Some("UTF8")),
+            ("text/plain", Some("\"UTF-8\"")),
+            ("text/plain", Some("\"iso-8859-1\"")),
+            ("text/plain", Some("no-such-charset")),
+        ] {
+            assert!(
+                !client_transcodes(Some(mime), charset),
+                "{mime}; {charset:?}"
+            );
+        }
+        assert!(!client_transcodes(None, Some("iso-8859-1")));
     }
 
     #[test]

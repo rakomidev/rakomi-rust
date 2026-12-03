@@ -2,6 +2,19 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
+## 0.2.5
+
+- A valid UTF-8 body is read and checked like any other whatever charset its `Content-Type` names: a configuration
+  served as `text/plain; charset=iso-8859-1` or with a quoted `charset="UTF-8"` whose issuer does not match stops
+  discovery instead of moving on to the next URL. A body that is not valid UTF-8 still moves on. Only when another
+  crate in the build turns on ureq's `charset` feature, a `text/*` body naming a charset ureq decodes cannot be
+  checked as sent and moves on unread; CI runs the tests with that feature on as well.
+- A deadline that passes while the last discovery URL still answers (another status, a 404, a body that is not a
+  document) ends discovery with `Error::Timeout`, as it already did on the first URL, instead of that answer's error
+  or `Error::NoDocument`.
+- A `jwks_uri` request that fails once the deadline has passed (another status, a body over the cap or not a key
+  set) ends discovery with `Error::Timeout` instead of the key set error.
+
 ## 0.2.4
 
 - A response body is read as bytes and checked as UTF-8 by the SDK itself, and a `text/*` body whose
