@@ -1545,6 +1545,18 @@ mod tests {
     }
 
     #[test]
+    fn closing_brackets_never_hide_the_depth_that_follows() {
+        // The depth counter stops at 0: closing brackets before any opening one cannot lower
+        // it below 0 and so leave room for more than MAX_DEPTH levels after them.
+        for close in ["}", "]"] {
+            let body = format!("{{{}{}", close.repeat(200), "[".repeat(MAX_DEPTH + 1));
+            let (result, requested) = run_as(body);
+            assert!(matches!(result, Err(Error::TooDeep)), "{close}: {result:?}");
+            assert_eq!(requested, [AS_URL]);
+        }
+    }
+
+    #[test]
     fn malformed_json_starting_as_an_object_falls_through() {
         for body in ["{", r#"{"issuer": "#, "{]"] {
             let (result, requested) = run_as(body.to_owned());
