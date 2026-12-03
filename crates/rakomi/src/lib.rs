@@ -1933,6 +1933,67 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// A loopback server answering each request by its path from `routes` (status 200 and the
+    /// body; 404 for any other path), until `count` requests were served. Returns the port and
+    /// a handle yielding the requested paths.
+    fn serve(
+        count: usize,
+        routes: Vec<(&'static str, Vec<u8>)>,
+    ) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let mut paths = Vec::new();
+            for stream in listener.incoming().take(count) {
+                let mut stream = stream.unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]);
+                let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+                let response = match routes.iter().find(|(p, _)| *p == path) {
+                    Some((_, body)) => {
+                        let mut r = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        )
+                        .into_bytes();
+                        r.extend_from_slice(body);
+                        r
+                    }
+                    None => {
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .to_vec()
+                    }
+                };
+                let _ = stream.write_all(&response);
+                paths.push(path);
+            }
+            paths
+        });
+        (port, handle)
+    }
+
+    #[test]
+    fn a_non_utf8_object_falls_through_even_when_too_deep_or_holding_an_unpaired_surrogate() {
+        // The UTF-8 check runs before the pre-parse scan: a body that is not valid UTF-8 is
+        // unreadable, so discovery moves on to the next URL even when the body starts as an
+        // object that the scan would refuse.
+        let mut deep = b"{\"x\": \"\xff\", \"y\": ".to_vec();
+        deep.extend(std::iter::repeat_n(b'[', 200));
+        let surrogate = b"{\"x\": \"\xff\", \"y\": \"\\ud800\"}".to_vec();
+        for body in [deep, surrogate] {
+            let (port, server) = serve(2, vec![(AUTHORIZATION_SERVER_WELL_KNOWN_PATH, body)]);
+            let result =
+                discover_with_timeout(&format!("http://127.0.0.1:{port}"), Duration::from_secs(5));
+            assert!(matches!(result, Err(Error::Http { .. })), "{result:?}");
+            assert_eq!(
+                server.join().unwrap(),
+                [AUTHORIZATION_SERVER_WELL_KNOWN_PATH, WELL_KNOWN_PATH]
+            );
+        }
+    }
+
     #[test]
     fn deadline_covers_a_slow_server() {
         use std::io::Read;
