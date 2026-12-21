@@ -364,6 +364,10 @@ fn refusal(body: &str) -> Option<Refusal> {
     None
 }
 
+/// Members of a JSON Web Key that carry private or secret key material (RFC 7518, sections 6.3.2
+/// and 6.4). A key set holding one is refused.
+const PRIVATE_KEY_MEMBERS: [&str; 8] = ["d", "p", "q", "dp", "dq", "qi", "oth", "k"];
+
 /// A JSON Web Key Set (RFC 7517, section 5).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Jwks {
@@ -399,6 +403,14 @@ impl Jwks {
         })?;
         if jwks.keys.is_empty() {
             return Err(Error::EmptyKeySet);
+        }
+        for key in &jwks.keys {
+            if let Some(member) = PRIVATE_KEY_MEMBERS
+                .into_iter()
+                .find(|m| key.params.contains_key(*m))
+            {
+                return Err(Error::PrivateKeyMember { member });
+            }
         }
         Ok(jwks)
     }
@@ -833,6 +845,11 @@ pub enum Error {
     },
     /// The key set holds no keys.
     EmptyKeySet,
+    /// A key of the key set carries a private or secret member (RFC 7518, sections 6.3.2 and 6.4).
+    PrivateKeyMember {
+        /// The member.
+        member: &'static str,
+    },
     /// The configuration starts as a JSON object and nests arrays and objects more than 127 levels
     /// deep, whether or not the rest of it is valid JSON.
     TooDeep,
@@ -903,6 +920,9 @@ impl fmt::Display for Error {
                 write!(f, "the {document} lacks the required field `{field}`")
             }
             Error::EmptyKeySet => f.write_str("the key set holds no keys"),
+            Error::PrivateKeyMember { member } => {
+                write!(f, "a key of the key set carries the private member `{member}`")
+            }
             Error::TooDeep => {
                 f.write_str("the provider configuration is a JSON object nested too deeply")
             }
@@ -1362,6 +1382,29 @@ mod tests {
             Jwks::from_json(r#"{"keys": []}"#),
             Err(Error::EmptyKeySet)
         ));
+    }
+
+    #[test]
+    fn refuses_key_set_with_private_member() {
+        for member in PRIVATE_KEY_MEMBERS {
+            let body = json!({"keys": [
+                {"kty": "RSA", "kid": "ok", "n": "AQAB", "e": "AQAB"},
+                {"kty": "RSA", "kid": "bad", "n": "AQAB", "e": "AQAB", member: "AQAB"}
+            ]})
+            .to_string();
+            assert!(
+                matches!(
+                    Jwks::from_json(&body),
+                    Err(Error::PrivateKeyMember { member: m }) if m == member
+                ),
+                "{member}"
+            );
+        }
+        let err = Jwks::from_json(r#"{"keys": [{"kty": "oct", "k": "c2VjcmV0"}]}"#).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "a key of the key set carries the private member `k`"
+        );
     }
 
     #[test]
