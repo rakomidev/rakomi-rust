@@ -2,6 +2,12 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
+## Unreleased
+
+- Breaking: a key set in which any key carries a private or secret member (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth` or
+  `k`; RFC 7517 section 4, RFC 7518 sections 6.3.2 and 6.4) is refused, the whole set, with the new
+  `Error::PrivateKeyMember`. Before, such a set was returned as it was.
+
 ## 0.2.5
 
 - A valid UTF-8 body is read and checked like any other whatever charset its `Content-Type` names: a configuration
