@@ -57,7 +57,7 @@ threads. Its calls block; in an async program run them on a blocking thread (for
 | `client_secret` | none | A confidential client. Without it the client is public and sends `client_id` in the body. |
 | `client_auth_method` | `ClientSecretBasic` | Or `ClientSecretPost`. Both need a secret. |
 | `timeout` | 10 s | The time one token or revocation request, one discovery or one later read of the keys may take in all. A refresh request takes at most 6 seconds. |
-| `transport` | built-in | Your own `Transport`. It must verify TLS certificates, must not follow redirects (a followed one would send the code, the verifier or a token to another host), must not send a request again on its own, and must keep to `Request::timeout`. |
+| `transport` | built-in | Your own `Transport`. It must verify TLS certificates, must not follow redirects (a followed one would send the code, the verifier or a token to another host), must not send a request again on its own, and must keep to `Request::timeout`. When a request was certainly not sent, its error is `rakomi::NotSent`: a refresh is then `oauth/network_error` and its token is still good. |
 | `clock` | `SystemTime::now` | The source of the current time. |
 | `clock_tolerance` | 30 s | The clock skew accepted on `exp`, `nbf` and `iat`, at most 120 seconds. |
 
@@ -97,6 +97,11 @@ token**; the old one is spent.
   again. Never present that refresh token again.
 - A 503, 521 to 523, 429 or 408 is `oauth/temporarily_unavailable` with `retry_after`. The token was not used; try
   again later.
+- `oauth/network_error` means the request was never sent (the issuer's name was not found, or no connection could be
+  made): the refresh token is still good. Keep the session and try again later. The same holds for every `discovery/`
+  error: the token endpoint was not known, so nothing was sent.
+- `oauth/invalid_token_response`, a `token/` or a `jwks/` error means the answer could not be used: the old refresh
+  token is spent and the new one was given up. Sign the user in again.
 - `oauth/invalid_grant` means the refresh token is no longer valid: sign the user in again.
 
 ## Revoke and sign out
@@ -126,8 +131,10 @@ with `crit`. An RSA key needs at least 2048 bits and an odd exponent of at least
 - The discovery document is kept for 5 minutes. Sign-in, refresh, revocation and logout need it: when it is older and
   cannot be read again, they fail.
 - The key set is read again every 5 minutes, by one thread while the others use the keys kept, and at most once per
-  30 seconds for an unknown `kid`. While the issuer does not answer, `verify_access_token` goes on with the keys kept
-  until their `max-age` has passed (at most 1 hour); then it fails.
+  30 seconds for an unknown `kid` (`jwks/no_matching_key`, or `jwks/fetch_failed` while the last read is a failed
+  one). While the issuer does not answer, `verify_access_token` goes on with the keys kept until their `max-age` has
+  passed (at most 1 hour), with a warning through the `log` crate; then it fails. In that time a new
+  `revocation_epoch` cannot arrive, so tokens it revokes are still accepted until then.
 - When a document that is needed cannot be read, every thread that waited for it gets that one failure, and so does
   every call in the next 5 seconds; then the issuer is asked again.
 

@@ -304,7 +304,7 @@ pub struct ClientBuilder {
     client_auth_method: Option<ClientAuthMethod>,
     transport: Option<Arc<dyn Transport>>,
     timeout: Duration,
-    clock: Clock,
+    clock: Option<Clock>,
     clock_tolerance: Duration,
 }
 
@@ -360,7 +360,7 @@ impl ClientBuilder {
     /// The source of the current time; [`SystemTime::now`] by default.
     #[must_use]
     pub fn clock(mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) -> Self {
-        self.clock = Box::new(clock);
+        self.clock = Some(Box::new(clock));
         self
     }
 
@@ -454,7 +454,8 @@ pub struct Client {
     client_auth_method: ClientAuthMethod,
     http: Http,
     timeout: Duration,
-    clock: Clock,
+    /// The caller's; `None` is the system's.
+    clock: Option<Clock>,
     clock_tolerance: f64,
     monotonic: Box<dyn Fn() -> Instant + Send + Sync>,
     // `discovery` and `keys` are held only to look at or replace what is kept; `discovery_read` and `keys_read` are
@@ -591,7 +592,7 @@ impl Client {
             client_auth_method: None,
             transport: None,
             timeout: DEFAULT_TIMEOUT,
-            clock: Box::new(SystemTime::now),
+            clock: None,
             clock_tolerance: DEFAULT_CLOCK_TOLERANCE,
         }
     }
@@ -748,7 +749,8 @@ impl Client {
     /// Concurrent calls with the same token and scope share one request. When the answer is lost (none arrived, or a
     /// 5xx other than 503 and 521 to 523) within 8 seconds, the request is sent once more at once; when that does not
     /// settle it, the error is [`Error::RefreshOutcomeUnknown`]: end the session and never present that refresh token
-    /// again.
+    /// again. `oauth/network_error` and every `discovery/` error mean that nothing was sent: the refresh token is still
+    /// good, try again later.
     pub fn refresh_token(
         &self,
         refresh_token: &str,
@@ -958,7 +960,11 @@ impl Client {
 
     /// The current time in seconds since the epoch.
     fn now(&self) -> f64 {
-        match (self.clock)().duration_since(UNIX_EPOCH) {
+        let now = self
+            .clock
+            .as_ref()
+            .map_or_else(SystemTime::now, |clock| clock());
+        match now.duration_since(UNIX_EPOCH) {
             Ok(after) => after.as_secs_f64(),
             Err(before) => -before.duration().as_secs_f64(),
         }
@@ -1026,7 +1032,13 @@ impl Client {
                     Err(TryLockError::WouldBlock) => None,
                 };
                 if reading.is_some() && !self.keys_read_lately() {
-                    return Ok(self.read_keys(&keys.uri).unwrap_or(keys));
+                    return Ok(self.read_keys(&keys.uri).unwrap_or_else(|error| {
+                        log::warn!(
+                            target: "rakomi",
+                            "{error}; the keys kept are used until their max-age has passed"
+                        );
+                        keys
+                    }));
                 }
             }
             return Ok(keys);
@@ -1089,7 +1101,7 @@ impl Client {
     }
 
     /// The key set that has a usable key for `kid`. For an unknown kid the key set is read again, at most once per
-    /// 30 s.
+    /// 30 s; while the last read is a failed one, the kid may be a new key's, and that failure is the error.
     fn key_set_for(&self, kid: &str) -> Result<Arc<KeySet>, Error> {
         let keys = self.key_set()?;
         if keys.find(kid).is_some() {
@@ -1104,10 +1116,13 @@ impl Client {
         // Another thread may have read a newer set meanwhile.
         match self.usable_keys() {
             Some((keys, _)) if keys.find(kid).is_some() => Ok(keys),
-            _ => Err(token_error(
-                "jwks/no_matching_key",
-                "the issuer publishes no usable key with the token's kid",
-            )),
+            _ => Err(match &lock(&self.keys).failure {
+                Some((error, _)) => error.duplicate(),
+                None => token_error(
+                    "jwks/no_matching_key",
+                    "the issuer publishes no usable key with the token's kid",
+                ),
+            }),
         }
     }
 
@@ -1246,7 +1261,8 @@ impl Client {
 
     // ── token and revocation endpoints ──────────────────────────────────────────────────────────────────────────
 
-    /// POSTs a form with the client's authentication (RFC 6749, section 2.3). `None`: no answer arrived.
+    /// POSTs a form with the client's authentication (RFC 6749, section 2.3). `Ok(None)`: no answer arrived, and the
+    /// form may have been sent. The error is `oauth/network_error` when it was certainly not sent.
     fn post_form(
         &self,
         url: &str,
@@ -1273,9 +1289,14 @@ impl Client {
                 headers.push(("authorization", format!("Basic {}", STANDARD.encode(pair))));
             }
         }
-        Ok(self
-            .http
-            .post(url, &headers, &encode_pairs(&fields), timeout))
+        self.http
+            .post(url, &headers, &encode_pairs(&fields), timeout)
+            .map_err(|_| {
+                OAuthError::refused(
+                    "oauth/network_error",
+                    "the request was not sent to the authorization server",
+                )
+            })
     }
 
     fn refresh_once(&self, refresh_token: &str, scope: Option<&str>) -> Result<TokenSet, Error> {
@@ -1289,19 +1310,34 @@ impl Client {
         let timeout = self.timeout.min(REFRESH_TIMEOUT);
         let discovery = self.discover()?;
         let endpoint = &discovery.metadata.token_endpoint;
-        let started = self.now();
+        let started = ((self.monotonic)(), self.now());
+        // An error here means that nothing was sent: the refresh token is still good.
         let response = match self.post_form(endpoint, &form, timeout)? {
             Some(response) if !may_have_rotated(response.status) => response,
             _ => {
-                if self.now() - started > RETRY_DEADLINE.as_secs_f64() {
+                if self.seconds_since(started) > RETRY_DEADLINE.as_secs_f64() {
                     return Err(Error::RefreshOutcomeUnknown);
                 }
-                self.post_form(endpoint, &form, timeout)?
+                // One that was not sent settles nothing either: the first one may have rotated the token.
+                self.post_form(endpoint, &form, timeout)
+                    .unwrap_or_default()
                     .filter(is_settled)
                     .ok_or(Error::RefreshOutcomeUnknown)?
             }
         };
         self.token_answer(&response, None, true)
+    }
+
+    /// Seconds since `started` by the monotonic clock, which a change of the system time does not move, or by the
+    /// caller's own clock when that shows more.
+    fn seconds_since(&self, started: (Instant, f64)) -> f64 {
+        let elapsed = (self.monotonic)()
+            .saturating_duration_since(started.0)
+            .as_secs_f64();
+        match self.clock {
+            Some(_) => elapsed.max(self.now() - started.1),
+            None => elapsed,
+        }
     }
 
     fn token_answer(
@@ -1364,7 +1400,15 @@ impl Client {
         }
         let id_token_claims = id_token
             .map(|token| self.verify_id_token(token, nonce))
-            .transpose()?;
+            .transpose()
+            .map_err(|error| match error.code() {
+                // A `discovery/` error would say that nothing was sent.
+                code if code.starts_with("discovery/") => token_error(
+                    "jwks/fetch_failed",
+                    format!("the issuer's key set could not be read ({code})"),
+                ),
+                _ => error,
+            })?;
         Ok(TokenSet {
             access_token,
             token_type,

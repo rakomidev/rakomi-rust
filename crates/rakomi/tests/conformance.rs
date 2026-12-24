@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use rakomi::{
-    AccessTokenChecks, AuthorizationParams, Client, CodeExchange, EndSessionParams, Error, Request,
-    Response, TokenSet, TokenTypeHint, Transport,
+    AccessTokenChecks, AuthorizationParams, Client, CodeExchange, EndSessionParams, Error, NotSent,
+    Request, Response, TokenSet, TokenTypeHint, Transport,
 };
 use serde_json::{json, Map, Value};
 
@@ -160,6 +160,9 @@ impl Transport for Scripted {
             .get("delay_seconds")
             .and_then(Value::as_f64)
             .unwrap_or_default();
+        if answer.get("not_sent") == Some(&Value::Bool(true)) {
+            return Err(NotSent.into());
+        }
         if answer.get("network_error") == Some(&Value::Bool(true)) {
             return Err("no answer".into());
         }
