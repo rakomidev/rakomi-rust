@@ -1,0 +1,16 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/relative-issuer",
+  "operation": "new_client",
+  "description": "A relative issuer is refused.",
+  "config": {
+    "issuer": "/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/invalid_issuer"
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "authorize/custom-scope",
+  "operation": "build_authorization_request",
+  "description": "A scope given by the caller replaces the default.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "redirect_uri": "https://app.test/cb",
+    "scope": "openid offline_access"
+  },
+  "expect": {
+    "result": {
+      "state": {
+        "$pattern": "^[A-Za-z0-9_-]{43}$"
+      },
+      "nonce": {
+        "$pattern": "^[A-Za-z0-9_-]{43}$"
+      },
+      "code_verifier": {
+        "$pattern": "^[A-Za-z0-9_-]{43}$"
+      }
+    },
+    "url": {
+      "base": "https://issuer.test/t/tn_test/oauth/authorize",
+      "params": {
+        "response_type": "code",
+        "client_id": "client-1",
+        "redirect_uri": "https://app.test/cb",
+        "scope": "openid offline_access",
+        "state": {
+          "$result": "state"
+        },
+        "nonce": {
+          "$result": "nonce"
+        },
+        "code_challenge": {
+          "$s256": "code_verifier"
+        },
+        "code_challenge_method": "S256"
+      },
+      "params_exact": true
+    }
+  }
+}

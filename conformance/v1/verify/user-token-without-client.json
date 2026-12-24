@@ -1,0 +1,24 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/user-token-without-client",
+  "operation": "verify_access_token",
+  "description": "A user token naming no client verifies; it has no client_id.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiZW1haWwiOiJ1c2VyQGV4YW1wbGUudGVzdCIsInNpZCI6InNpZC0xIiwicmttX2VudiI6ImxpdmUiLCJpYXQiOjE3OTg3NjE1NDAsImV4cCI6MTc5ODc2MjQ0MCwianRpIjoiNmYxYzJhM2ItNGQ1ZS00ZjYwLThhN2ItOWMwZDFlMmYzYTRiIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSJ9.ZA03X__SGG0KbbhgcDwEpsRXEDq6EgQSOdZWFwhXz9TCyxidifcaF5ccZqV4XPnnerc59jPspcgDeaDin8UOtNGAXS2NInRKdw9SET0ImDO8r31k4yUo2H_QmesB7ktOiqVskA3k0M5doYP02x6bKqwKvN3FYlcqYdvmJjIiq3GIZQ0X4sEvHOFu3j8kyU5VVWPNbvvSf2GisML1yNyFCEJfCC3VC84XSSzZU9U6A01H53EJ2glpt_rzkZQs3gOnwIe5R-iMIh6MQYKkuCPT1rQOObsAPvW8jciIi5DY92RuxLkECCumI8HOuweyPgMNi8_v5uT_HP_NeQsaDLQUbg",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "result": {
+      "user_id": "user-1",
+      "client_id": {
+        "$absent": true
+      },
+      "is_m2m": false
+    }
+  }
+}

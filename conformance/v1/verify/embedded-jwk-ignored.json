@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/embedded-jwk-ignored",
+  "operation": "verify_access_token",
+  "description": "An embedded jwk is ignored; the issuer key does not verify the signature.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCIsImp3ayI6eyJrdHkiOiJSU0EiLCJuIjoieUN3dDlmUVk1ZmFfMmQtU0tuWWRBcWhCVktST1JQMFA2dzY2X21qUEhjbnZqSXdISHZOeUlqRVpWUTFnYnNDcGdYcFNOdWFFSnZ6QlFoUnFYS2I4d291VzdRLTZJVzVOTU9tZXpTZkN4WEVqTDlyUjFzQVFSLW9GSTllQXZQcWVNMFRuNThQT2hDNmo2a0hXb0dzNmJuMXRNLVotV3YyamljT0gxWHNUVVNYclZvSVRfZFJXb3U1NnVIaHdZWDduV0VYTlBBZkNWdG5zWG9WMXIyLWlKMmNfQ3BtSmJ1bnlkMXJGXzlZRW40UHY2SUxqU19qemFjTlNEMnNaNENxbGNhV2RyTVc1ZEE5b2F6Z3FFTENfVlMyeTVHWTBRMGhGMThRTHVHTDRvZFVMMjlIVHkzZTZfdW1LQU1nVFJPNTloWl84UEtETmhrN0FlQ0dSeEp6T0Z3IiwiZSI6IkFRQUIiLCJraWQiOiJvdGhlci1yc2EiLCJhbGciOiJSUzI1NiIsInVzZSI6InNpZyJ9fQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.RuSOaTBcD9DrTkfuprT3j0j626Hj9obuXfuLQP6tKwGn3z6nNGXF4Yj29P_6J-wLJrTbWDy_8FtLXyqEoSnt0gT93GiO2cKI9CGVFGL8pjCRjR_Kt08WlihUjzCPMb6nDsEk7yVa7mPq69DowgdpDN73I-F-Noa_35H_FZmw6Pqbp8za0EZUNSuZzcVqUOp5k2J6fNfNf7PNlzmq2GcIcl4vy9eaJXot4LRxaV7D_WYzUPI2uwaqFzLLdHffzj-CvJ9i3iDnY2kRX9YAEuo9p490drSTaMezNdyhzfn5dj-LKbrarnjTJEKJVW4j_YIyEARZwpR_3l7ar1fsoERCLg",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_signature"
+    }
+  }
+}

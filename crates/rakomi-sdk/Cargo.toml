@@ -1,6 +1,6 @@
 [package]
 name = "rakomi-sdk"
-description = "Rakomi SDK for Rust; currently re-exports the rakomi crate"
+description = "Rakomi SDK for Rust: sign-in with PKCE, token refresh and revocation, logout and access-token verification"
 readme = "README.md"
 keywords = ["openid", "oidc", "oauth", "rakomi"]
 categories = ["authentication"]
@@ -13,4 +13,4 @@ repository.workspace = true
 homepage.workspace = true
 
 [dependencies]
-rakomi = { path = "../rakomi", version = "=0.2.5" }
+rakomi = { path = "../rakomi", version = "=0.3.0" }

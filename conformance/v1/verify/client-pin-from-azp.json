@@ -1,0 +1,21 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/client-pin-from-azp",
+  "operation": "verify_access_token",
+  "description": "The client pin is compared with azp when client_id is absent.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiZW1haWwiOiJ1c2VyQGV4YW1wbGUudGVzdCIsInNpZCI6InNpZC0xIiwicmttX2VudiI6ImxpdmUiLCJpYXQiOjE3OTg3NjE1NDAsImV4cCI6MTc5ODc2MjQ0MCwianRpIjoiNmYxYzJhM2ItNGQ1ZS00ZjYwLThhN2ItOWMwZDFlMmYzYTRiIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSIsImF6cCI6ImNsaWVudC0xIn0.nZiKTW1XkSNmhpSVV4mmU1SA1mhyyuWeSV4gvu6w8fY19Iiwc_8JdqfW5koDpw9EExSJgomGpVq9z1DHbVP97lu9lX-0LhhE0Fglky_u5Ogg8SlNWMSBi7J3oAEpVN1VtP5t6TAXln9ZyKy6c5MO8cq_pXS_IQ08bfUYUxB3Q4HT4GoOnI6P3eKc6oRA2G0Q-MyoqFPvDDJ2_LYWzJb0fRFMiVDTuHVK8AHcZlBi5BIn4abubNiNrC5fkWvgaNRfdP6g0cEqR7AVugUqSlbgYy4KkCzftYu0DeEb0IeYpTDsaS1EDOXKA6rqB83Oav7hdz7uMvn0dMB-YnOXYszZqg",
+    "audience": "https://api.example.test",
+    "required_client_id": "client-1"
+  },
+  "expect": {
+    "result": {
+      "client_id": "client-1"
+    }
+  }
+}

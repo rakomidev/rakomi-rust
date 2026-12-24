@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/missing-kid",
+  "operation": "verify_access_token",
+  "description": "A token without kid is malformed.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.LQMrWcJyCWezvI9RTD0Ppo-AeAfku95J1ZtvC67_wZPnivKZIADg0nieZa-PT1X1cD-hLPHsj2L1COdgZsb8osCMKKGIl0MaZAgXdgvCExXfK-hTMqFqIC3r9Dc2BS9sVsEbnpH5HUSMF8hh_ezH7q_dxKFpMwJZ3LY6qBADyk4FhUC5m__OrThp5ifffDpa5b8TmsY9LXrr8t5oRtwEYRRqLQ_9ozdnlikSeFhjb-D1B7O4sAQJ8qtZJUhv-pP4y7pzyG9HvzjpOU3f9h-w4EwRRw-LdlB-71hKES_ppS7oSMIHXG5lGyhCWf-NzSV-OWBNr_0PkRz2Mfil--0TaA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/malformed"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/unknown-auth-method",
+  "operation": "new_client",
+  "description": "An authentication method outside the contract is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "private_key_jwt"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/invalid_option"
+    }
+  }
+}

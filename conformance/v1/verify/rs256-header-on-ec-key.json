@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/rs256-header-on-ec-key",
+  "operation": "verify_access_token",
+  "description": "An RS256 header naming the EC key is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImVjLWVzMjU2IiwidHlwIjoiYXQrand0In0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.N0i2DR0lI6tPT1A8dFlLLlhgyUrVqLXI-_XOMBGSAemXc2y_6FKPV1YFIZwrAkYBl_CTR_ii2-j88KY2_x5QHWAnFgav1ZvAMbRr2e2GAEMrzpMei0hSWs5lPCMRySrUK-ScC1yTVCfMYm1xx8JQi-c_ORTSKgXDjEKhAN0Ru-stn-zpEfRNTrBoi6fR2yYwf3ZoXcQMvb8_5_f2_CkeO5XBfcaLhb1jaUBDykel0uTVQ9PCClXYLT-e8X13CYvKL4JPQwM2QESF0UbycBM-BwBw8sFfudw2AR7F63gkXuB6urDb_uZNqvL9wOsOv4LnxuiMiqOwehl6xiYjmWVIOA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_algorithm"
+    }
+  }
+}

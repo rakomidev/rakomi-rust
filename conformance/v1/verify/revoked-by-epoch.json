@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/revoked-by-epoch",
+  "operation": "verify_access_token",
+  "description": "iat before a past revocation_epoch is revoked.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/revocation-epoch-past.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MDcwMCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.d3GOziQRofEcJhxadfW8VSWPaQpT79uJYOFSUK_0lAR0fxKyI4v8O09cqBLp3sDpcGye4evQaLUXfYoLEAWDUBX6i85ish4ise_XdFaVwhTSOTBfbMvgcxQBUcSNJlXRviiQGdrPuFCiL1It4SJRdjntYmNGuSqhksNBxtm4PbaLOMbYbzLYns06eHih8W42DlJ0Rn_MtdvKiyXPDM-W1X3UNmFJShAknijY6MD2U95NorsZ2A74X2oOCRyuNVCnAVbn27OFTfsY2b8NRWjnocLCs50iRE6DnZaDIYoneuVwuUFORDQjn1IsDx1nZC3uAXPxfLpopB0aRd-685_dlQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/revoked"
+    }
+  }
+}

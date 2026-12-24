@@ -1,0 +1,19 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "authorize/missing-client-id",
+  "operation": "build_authorization_request",
+  "description": "A client without client_id cannot build an authorization request.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "redirect_uri": "https://app.test/cb"
+  },
+  "expect": {
+    "error": {
+      "code": "config/missing_client_id"
+    }
+  }
+}

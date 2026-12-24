@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/user-token-missing-email-is-anonymous-string",
+  "operation": "verify_access_token",
+  "description": "is_anonymous must be the JSON boolean true: the string \"true\" is not a guest.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJzaWQiOiJzaWQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUiLCJpc19hbm9ueW1vdXMiOiJ0cnVlIn0.YSQPbWNgBv0m7LPE3bZ4Z0-LYAneV8kSi6kLfFQcA_ynW7qtV8VoUYVJ1g9rnEqrOXs__kyjn1V4yOMCaiEuHQxhzaypScTGU96w2te9RKS-O6PKGuHmFScvfoI9OGKEnM6X3lfP0387JvOcch7cAyBdJ1Zbk20x4eB_KhoQo8viWKlb1mUcytWSub7kYos2_sV4Io_1639PvxrjXYc4qRMjVBM6V6hXdWetIPew1LYXuyaW8fI6VnEHsrwB1n3WucBZpITggOT-aYuNOFBCZY0xyMMZ1E4BplMV4HDcQH7gvdN_r8ipAs8x21Yd1v_yYZ0N4zIc0gwsXKQbEy4saw",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}

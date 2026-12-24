@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/unknown-kid",
+  "operation": "verify_access_token",
+  "description": "A kid outside the JWKS has no key.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im5vcGUiLCJ0eXAiOiJhdCtqd3QifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.nHoE9KdY7Ohy96bpULgWZPSDFNFdowDI58bl-vRI5BERWz3o7G-DFktaXkAiLaa7Y4s_A_E4z-ACKMtiv0Fuvlh71twdvatdYuuZU5NWXkeyGEcePtHysCAMTcnB72mPi0_XoW2UCCt-0jUt433RBjx6XklrnzuEJV1N-zY5OtvjuyZOAn7P777Ecmw1GAja3rUuaX4zI8Bu2HpoBK7-ndmGuwXuM2kKopEfSjjBqC4o3Z5ZuWXaWU-32mgFDtYS4rP1dmo00IEfplAHixx7XOLOzlzbxhXuaH7Pzx58L0Ub3t4O1Ya3L9tJMDbKTnSCogAb0h9Y2cdEIn08E46lkg",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "jwks/no_matching_key"
+    }
+  }
+}

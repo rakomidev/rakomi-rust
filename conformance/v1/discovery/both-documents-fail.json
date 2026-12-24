@@ -1,0 +1,43 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://issuer.test/.well-known/oauth-authorization-server/t/tn_test"
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://issuer.test/t/tn_test/.well-known/openid-configuration"
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    }
+  ],
+  "id": "discovery/both-documents-fail",
+  "operation": "discover",
+  "description": "Both discovery URLs answer 500.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "discovery/failed"
+    }
+  }
+}

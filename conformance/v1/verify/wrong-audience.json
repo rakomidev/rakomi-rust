@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/wrong-audience",
+  "operation": "verify_access_token",
+  "description": "Another audience is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vb3RoZXIuZXhhbXBsZS50ZXN0IiwidGVuYW50X2lkIjoidGVuYW50LTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMSIsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QiLCJzaWQiOiJzaWQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUifQ.T31j-kQHn57IT959AjeHb7DtzzoOZ9gntefnW6-1V4HI-f1EiSxQf3bF7P4DaOE3g7FqnHyrehlh4fQLbfZMxeXA1bcelePlNqqI-QBT8gYoRNrIsnRjKzEz1RELBv-XM7M9ewEnB3IgUQTOdFOzLg7Gj-E69r2pXX-JuRg3p8CEi0T03p7gnkS8RkpZUo7RWdymb5PQJkyDFJx-GKzk7FK7b0t5e0LOXJ5Ut0Xg6qhNpfX9G1hXF4t8ppuSgkUAkYwBzzhJCrg9pfmVtH10ChoPEKutLBj5Oz9jhnQ9NzTbBK_2Iw93uVcrqUMJNDOyouYyP93-sLcilSLhDG0NFQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_audience"
+    }
+  }
+}

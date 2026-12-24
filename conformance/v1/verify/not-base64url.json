@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/not-base64url",
+  "operation": "verify_access_token",
+  "description": "A header that is not base64url JSON.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "!!.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.cxeqpvpuKzIK2jp87FrtlkLhilhFyeEExHS_r7mOjECwtitz4BPAjtL5sRp1C5fE-d6RGbUWMqTGCj5xYZu3pg1cFTWLaIKbYiLT7_jip9dUkOytmwD-RekvVHtxYto040I2zcdrnBnIX0JfiTfuXuYHC-IDmObSUKvO5ZUgKEId1kn0Iv1zF8BZqFNT3nD3CdS3wE9zGvXjitsRYjksSy16zjFPHqXCA6QM7lUEhhhbVHDzJWypnTR3t2lJBHpE1iU5gUxXkvSwrNe_4clhuhx3PA-0CQkSaaWkcVam-OIkJwwlJ0lyi8TTMr1edFSGQEe-baWa603OkQ5_rjeHgw",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/malformed"
+    }
+  }
+}

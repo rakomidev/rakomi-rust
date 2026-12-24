@@ -1,0 +1,22 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "authorize/bare-scheme-redirect",
+  "operation": "build_authorization_request",
+  "description": "A private-use scheme without a dot is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "redirect_uri": "myapp:/cb"
+  },
+  "expect": {
+    "error": {
+      "code": "oauth/invalid_request"
+    }
+  }
+}

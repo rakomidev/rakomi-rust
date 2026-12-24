@@ -1,0 +1,57 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "refresh_token",
+          "refresh_token": "rt-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6ImNsaWVudC0xIiwiZXhwIjoxNzk4NzYxOTAwLCJpYXQiOjE3OTg3NjE2MDAsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QifQ.WZozU6suqBVa8DflXHd-cO80kJnWgSiJiVagw_cJBAzGwaw86_Rq8NN1s_OXzylMXGc3n5fmk01144LZSfTZosLheSIPIRi2fdthGt5c5c_o6Jev7JUKZXFAUvMr-DuMJNT6wgHzKZiCo34V-cet9IdFgEOi2YVAK-5caF2fTsxHR2XPz431HWsr7CNMN54zYgcurVYJmktMOXB3O3NCIbLhtL2rp7yBLQc5M_5jvTBajMfAzH-jv4bFXbaGRFXXLE2UP1xf-X1Mf1MM-9X3IFQGa7CINfi9J5lIJurHHRzdRpqfN7k7TaYdXYSj6z7Rqjt_sYdOfsuMvBylAZUhlA"
+        }
+      }
+    }
+  ],
+  "id": "refresh/id-token-without-nonce",
+  "operation": "refresh_token",
+  "description": "An ID token on refresh is verified without a nonce.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "refresh_token": "rt-1"
+  },
+  "expect": {
+    "result": {
+      "refresh_token": "rt-2",
+      "id_token_claims": {
+        "sub": "user-1"
+      }
+    }
+  }
+}

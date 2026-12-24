@@ -1,0 +1,81 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "refresh_token",
+          "refresh_token": "rt-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "refresh_token",
+          "refresh_token": "rt-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email"
+        }
+      }
+    }
+  ],
+  "id": "refresh/lost-response-500-then-200",
+  "operation": "refresh_token",
+  "description": "A 500 within 8 s is retried once at once; the retry settles it.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "refresh_token": "rt-1"
+  },
+  "expect": {
+    "result": {
+      "access_token": "at-1",
+      "token_type": "Bearer",
+      "expires_in": 900,
+      "refresh_token": "rt-2",
+      "scope": "openid profile email"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/public-client",
+  "operation": "new_client",
+  "description": "No secret: a public client.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1"
+  },
+  "input": {},
+  "expect": {
+    "result": {}
+  }
+}

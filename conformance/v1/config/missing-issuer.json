@@ -1,0 +1,16 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/missing-issuer",
+  "operation": "new_client",
+  "description": "No issuer: there is no default.",
+  "config": {
+    "issuer": null
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/missing_issuer"
+    }
+  }
+}

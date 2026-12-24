@@ -1,0 +1,30 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "callback/error-access-denied",
+  "operation": "validate_callback",
+  "description": "An error parameter becomes oauth/<error> with its description.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "query": {
+      "error": "access_denied",
+      "error_description": "The user denied the request",
+      "state": "state-1",
+      "iss": "https://issuer.test/t/tn_test"
+    },
+    "expected_state": "state-1"
+  },
+  "expect": {
+    "error": {
+      "code": "oauth/access_denied",
+      "error": "access_denied",
+      "error_description": "The user denied the request"
+    }
+  }
+}

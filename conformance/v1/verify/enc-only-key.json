@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/enc-only-key",
+  "operation": "verify_access_token",
+  "description": "A key published for encryption is not used.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImVuYy1vbmx5IiwidHlwIjoiYXQrand0In0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.QVEJnlrghS6kFNVBHiDavJ1I7_v7ydhfLeJnzcMTcSR-SQiJfHI6in19374_anK9PXc2ug_gCdSu6QURPDifHUGRGysMcA1HN86qrUj5kQoGh6vrrRYx_y1R9s4O46yc3YSsaA_O5ukcH2qAI_VGp-eogyZM4Q41-1LlMolquJgiQBeDOYAuxqTOSm38y_37VlUncsw_F2_kl7H6dwrJ_LoqGMwdFUbOI2c5md5wNGaGkLgpbNhUDG4Ekc2nb7MS-Vf4Pz2f6ntEZPXRLjn1P_s1UlBYe23lht9f_tscqzuB63PCwO3vUDc1hUrQOozI5GsOOn5ScoL4dv9L_-aJhw",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "jwks/no_matching_key"
+    }
+  }
+}

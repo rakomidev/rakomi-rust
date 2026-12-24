@@ -1,0 +1,61 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "authorization_code",
+          "code": "code-1",
+          "redirect_uri": "https://app.test/cb",
+          "code_verifier": "verifier-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJQUzI1NiIsImtpZCI6InJzYS1wczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6ImNsaWVudC0xIiwiZXhwIjoxNzk4NzYxOTAwLCJpYXQiOjE3OTg3NjE2MDAsIm5vbmNlIjoibm9uY2UtMSIsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QifQ.Q6FDDNvdDORX5S6ezyKdR0lP5G35L7XQk3-JAphdE2zE8aHsbaLTJEHBYidVxgJ5tmoEli56EEcY9pZvrK8eZCdxuaalwIxe7hR6iZfkdV6Ju6yZOZVGAXL0dNSzTExRPHHSf-Qwrr0sa0oR23qPMUTx4_N55EIqp4JRVbuw0FqphEMjdKzcxvPZLWo0W2bbtJ2f-7Y4KJrmsPrSfrNkR0_IDz7Kt-3QYTxBA2EEb878ttAYOG1DUj0Uz7fN3vsZvqv03U_2zRxwD_tMZLs1PRdD5N8CmM49jDNNdfrxGL7FFiRDhWl4kHieLEbhxKztaAPkP6SAx5JS7PkYrN7RGw"
+        }
+      }
+    }
+  ],
+  "id": "token/id-token-ps256",
+  "operation": "exchange_code",
+  "description": "A PS256 ID token verifies.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "code": "code-1",
+    "code_verifier": "verifier-1",
+    "redirect_uri": "https://app.test/cb",
+    "nonce": "nonce-1"
+  },
+  "expect": {
+    "result": {
+      "id_token_claims": {
+        "sub": "user-1"
+      }
+    }
+  }
+}

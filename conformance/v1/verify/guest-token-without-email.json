@@ -1,0 +1,23 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/guest-token-without-email",
+  "operation": "verify_access_token",
+  "description": "A guest token (is_anonymous true, sid, no email) verifies; email is not required.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJzaWQiOiJzaWQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUiLCJpc19hbm9ueW1vdXMiOnRydWV9.Z8-5agTTTB90wuqyfAuwmLeHUUxOdw5P53ekPqCMoeAB0UJ5_cFcXLk2SQLLy15hWHpqoXNrY4hlL1kI5_CAGNxmYL28eR64F1gHkSVNd6AB-U3BkIfVoRSfM5WQ_p0qUip59--SJHl3SyvHl9NoE2u_CPAqrmDMHon9nuNJT-9W2OvCW8Yhfpz7NCpFjCQlqC-Abmo03JtYlwxes77A9VMqhdQr1dVhH7mhrGQOAX_dsVbwnUCoSyhhQAovhi0OlQ-Zt1WJ9uwc_wZo4bAGeIfOe9Xe7yiSyJa9xMnOZydFu48M6hKiidSoRbGzJQAsy5YNXnyMETGwj2netnkM3w",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "result": {
+      "claims": {
+        "sub": "user-1",
+        "is_anonymous": true
+      }
+    }
+  }
+}

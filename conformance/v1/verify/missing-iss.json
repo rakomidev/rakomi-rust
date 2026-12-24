@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/missing-iss",
+  "operation": "verify_access_token",
+  "description": "A token without iss is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiJ1c2VyLTEiLCJhdWQiOiJodHRwczovL2FwaS5leGFtcGxlLnRlc3QiLCJ0ZW5hbnRfaWQiOiJ0ZW5hbnQtMSIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiZW1haWwiOiJ1c2VyQGV4YW1wbGUudGVzdCIsInNpZCI6InNpZC0xIiwicmttX2VudiI6ImxpdmUiLCJpYXQiOjE3OTg3NjE1NDAsImV4cCI6MTc5ODc2MjQ0MCwianRpIjoiNmYxYzJhM2ItNGQ1ZS00ZjYwLThhN2ItOWMwZDFlMmYzYTRiIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSJ9.lVO48XvDl-UGqvALIlUYc1IFaNJgQd3DCtSz-qAL4j-QWy4L8N0EASdEy7bxQyoJ2cQ2sq11fQNf-B_nxIhp1NmZJ0UXACPJTHxE2kcHZu9CmMGQ1gv_FIAN9x8yvrIv4ackFj_W39PhAYuXbG5BH_rjfzuw6vHf5TUS_oNJh9gmEs9fGXweud92mdyeAgA-AlrpgSkm_AN6fhHBUcq3KH4C5WSKpfqdaG7wf_3yl0XfWcZTOrggufQ0EQlC_WA7Vzpl0TRpegllAIZSn6eKTAYOWOFfdNAjHgAFF6UCvn7ftSFXwJZLjd9Ouurde65RH81XrVd_9gxZApPW_xwPlA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_issuer"
+    }
+  }
+}

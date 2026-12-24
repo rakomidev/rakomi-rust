@@ -1,0 +1,14 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/loopback-ipv4-issuer",
+  "operation": "new_client",
+  "description": "http is allowed on 127.0.0.1.",
+  "config": {
+    "issuer": "http://127.0.0.1:3001/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "result": {}
+  }
+}

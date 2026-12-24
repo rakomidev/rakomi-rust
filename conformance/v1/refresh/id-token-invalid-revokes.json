@@ -1,0 +1,78 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "refresh_token",
+          "refresh_token": "rt-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6ImNsaWVudC0yIiwiZXhwIjoxNzk4NzYxOTAwLCJpYXQiOjE3OTg3NjE2MDAsIm5vbmNlIjoibm9uY2UtMSIsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QifQ.AohuKyLqmqKrqTbz5gWk7Sz6n4LpU0oyAnaQH7UIo0GGK_9yTAKKn3Yp8Sm_LB1jWJxkHUad8l5AM30rofhki2X3793ZN6p7kWZ5b2IMj0cAePP96zGL00VaKR5YQ8Gc2zqCzLASe6YFXAquaUZR6kz9Icnej1mCSjCK2fnHo4cDtqIikGZVUt0vxtV9oipcoApnxldDoJqRvkPd6Fn_F30fUhhMcn_S-QYbvOXqrUFUAvCuHNUgcAqDPoZN4YeG3p30N3sm3wvCNUlrbHrhwF984n-Koryhds_wTdt7YOil5xyBCPgGsgildU3dbE2N9eh7qg5gFwGHaR8lPJGbIQ"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "rt-2",
+          "token_type_hint": "refresh_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    }
+  ],
+  "id": "refresh/id-token-invalid-revokes",
+  "operation": "refresh_token",
+  "description": "A refresh answer whose ID token fails is dropped and its successor revoked.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "refresh_token": "rt-1"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_audience"
+    }
+  }
+}

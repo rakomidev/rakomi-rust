@@ -1,0 +1,115 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "authorization_code",
+          "code": "code-1",
+          "redirect_uri": "https://app.test/cb",
+          "code_verifier": "verifier-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdC8iLCJzdWIiOiJ1c2VyLTEiLCJhdWQiOiJjbGllbnQtMSIsImV4cCI6MTc5ODc2MTkwMCwiaWF0IjoxNzk4NzYxNjAwLCJub25jZSI6Im5vbmNlLTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0In0.jzOSkSFfln0YKMjCMijHTNGkeYINL-Zl7R6ACMuVGrtCOJCAek5ck96imnhc0jUAgL3vHO4FzRePqT_5AxcGdDpdrvhqXIJXJn24qJbscr3AbW_dElQP0w3fHSY-T5TdNt2n0a0Brb9VLMnOnB7-njRMhsZNplCyXhNEtQn4sOSgl8FxIWnLCsMf_HOtL01V9GOXKTNmD5wlGftM6ArAGR2n2ocU83DAvK1CiMt5JIbeTbOCfgS9oYzMUJIBNBWWaicWtQ390hHeuiIurAEhcxKUe3lWV9y0pwzkySAoPeV2DVrsx9NB1EEbGtGtYqkh8V9r2fFctMWsNopx-Ny5qg"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "rt-2",
+          "token_type_hint": "refresh_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "at-1",
+          "token_type_hint": "access_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    }
+  ],
+  "id": "token/id-token-wrong-issuer-revokes",
+  "operation": "exchange_code",
+  "description": "An ID token of another issuer is dropped.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "code": "code-1",
+    "code_verifier": "verifier-1",
+    "redirect_uri": "https://app.test/cb",
+    "nonce": "nonce-1"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_issuer",
+      "message_excludes": [
+        "s3cr%t /+",
+        "code-1",
+        "verifier-1",
+        "rt-1",
+        "rt-2",
+        "at-1"
+      ]
+    }
+  }
+}

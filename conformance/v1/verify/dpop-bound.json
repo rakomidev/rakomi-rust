@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/dpop-bound",
+  "operation": "verify_access_token",
+  "description": "A token with cnf.jkt is refused (DPoP is outside this contract).",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIiwiY25mIjp7ImprdCI6Im40YlFnWWhNZldXYUwtcWd4VnJRRmFPX1R4c3JDNElzMFYxc0ZiRHdDZ2cifX0.I0-_ysZ6qggEiIsfgrhlYdu5QZQx1kYoiWT_SthffBPy47gJGPCF6YhvZpKJBiVuPMhFGF58-uONB-gMkO1Pp0_LEXuy-sBhHJumwEmmDHeNpOmt7YuPO3NJmn3vg4-vVl1s4CI4JMAYFEyb6dla82xn0fgfd169Ql4Gq70a5qdKSiO-pGdYzmXOA5mp-dnNI1Qav0RdZ2cEirTqOjv47etQZqgFuxZ3NpIkS6Ct_puDOzkABRnFuP_09rqkmAaHk1sA2JN8WDxfbpoxXBlRwo4H5xrGyTilFI4a3Apc-59JurSip9PUzSZO3GtahzTHYvRnLBWrO1adooAttB_GCg",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_dpop_proof"
+    }
+  }
+}

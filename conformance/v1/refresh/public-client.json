@@ -1,0 +1,58 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "refresh_token",
+          "refresh_token": "rt-1",
+          "client_id": "client-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ],
+        "headers_absent": [
+          "authorization"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email"
+        }
+      }
+    }
+  ],
+  "id": "refresh/public-client",
+  "operation": "refresh_token",
+  "description": "Refresh of a public client.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "refresh_token": "rt-1"
+  },
+  "expect": {
+    "result": {
+      "access_token": "at-1",
+      "token_type": "Bearer",
+      "expires_in": 900,
+      "refresh_token": "rt-2",
+      "scope": "openid profile email"
+    }
+  }
+}

@@ -1,0 +1,115 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "authorization_code",
+          "code": "code-1",
+          "redirect_uri": "https://app.test/cb",
+          "code_verifier": "verifier-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6ImNsaWVudC0xIiwiZXhwIjoxNzk4NzYxOTAwLCJpYXQiOjE3OTg3NjE2MDAsIm5vbmNlIjoibm9uY2UtMSIsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QifQ.WV3ST1SfWq7a7RR2gI56B9bmikHH-KEzLozxRLZbEIRDNpxQ6SrRRlrkO2PJdDOltGjmoXPJGRk8bupl9gCjMpfTvJnRf0TXPT3X6ekiySAr5Q09KgERKZf-anu2ab53ZmWNZdWjXECsLkzCYnyeC8sYClRJoNDadxjPTmCyz9B0x0k4cgLSOwJPJ7QHT1jDBotcQGZ-URa3De0DOwBQMGkIwdEbV_uh3Uh98pTUg5dfQ7_nnyldWc7p7ovF4QeL1_bUeVdt6SMdMjKx9FalCD6CqzW6lFA0KJZ5fPyr7HP-tOyPGqJzRGFAMJ9iv5gmwxsOM1qUGU0nDQM44MQKow"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "rt-2",
+          "token_type_hint": "refresh_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "at-1",
+          "token_type_hint": "access_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    }
+  ],
+  "id": "token/id-token-bad-signature-revokes",
+  "operation": "exchange_code",
+  "description": "An ID token signed by a key outside the JWKS is dropped.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "code": "code-1",
+    "code_verifier": "verifier-1",
+    "redirect_uri": "https://app.test/cb",
+    "nonce": "nonce-1"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_signature",
+      "message_excludes": [
+        "s3cr%t /+",
+        "code-1",
+        "verifier-1",
+        "rt-1",
+        "rt-2",
+        "at-1"
+      ]
+    }
+  }
+}

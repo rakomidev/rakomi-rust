@@ -1,4 +1,8 @@
-//! Authorization server metadata discovery and JWKS retrieval.
+//! Client for [Rakomi](https://rakomi.com): [`Client`] signs users in with the authorization code flow and PKCE,
+//! refreshes and revokes tokens, builds the logout URL and verifies access tokens for an API. [`discover`] reads an
+//! issuer's metadata and key set on its own.
+//!
+//! # Discovery
 //!
 //! [`discover`] reads the issuer's configuration from the first of these that can be fetched and
 //! read:
@@ -29,12 +33,12 @@
 //!   configuration also `subject_types_supported` and `id_token_signing_alg_values_supported`;
 //! - `jwks_uri` and every member whose name ends in `_endpoint` is a string holding an `https` URL
 //!   without user information (plain `http` only when both the issuer and the URL are on a
-//!   loopback host); the `*_supported` lists this crate models are arrays of strings;
-//! - the key set holds at least one key, and every key has a `kty`;
+//!   loopback host); all of them except `authorization_endpoint` and `end_session_endpoint` are on
+//!   the issuer's origin (scheme, host, port); the `*_supported` lists this crate models are arrays
+//!   of strings;
+//! - the key set holds at least one key, and every key has a `kty` and no private or secret member;
 //! - no request follows a redirect, a response body is read up to 1 MiB, and the whole call has
 //!   one deadline ([`DEFAULT_TIMEOUT`] unless you pass another one).
-//!
-//! This crate does not verify tokens.
 //!
 //! For Rakomi, `issuer` is the issuer of the environment whose tokens you accept, exactly as its
 //! tokens carry it in `iss`. There is no default: `https://api.rakomi.com` on its own is the issuer of
@@ -50,11 +54,23 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod client;
+mod jwt;
+mod redirect_uri;
+mod transport;
+
 use std::fmt;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+pub use client::{
+    AccessTokenChecks, AuthorizationParams, AuthorizationRequest, Client, ClientAuthMethod,
+    ClientBuilder, CodeExchange, EndSessionParams, EndSessionRequest, TokenSet, TokenTypeHint,
+    VerifiedAccessToken, DEFAULT_SCOPE,
+};
+pub use transport::{Request, Response, Transport};
 
 /// The deadline [`discover`] applies to the whole call, every request together.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -75,6 +91,13 @@ const MAX_DEPTH: usize = 127;
 
 /// Longest issuer or URL an error message shows, in characters.
 const SHOWN_CHARS: usize = 80;
+
+/// Endpoints the browser is sent to. `jwks_uri` and every other endpoint, which a client may send a
+/// credential, a code or a token to, must be on the issuer's origin.
+const BROWSER_ENDPOINTS: [&str; 2] = ["authorization_endpoint", "end_session_endpoint"];
+
+const MISSING_ISSUER: &str = "the issuer is required and has no default: pass the issuer of the \
+     environment whose tokens you accept, the exact iss value they carry";
 
 /// Fields every configuration must carry.
 const REQUIRED_FIELDS: [&str; 5] = [
@@ -111,6 +134,8 @@ pub struct Discovery {
     pub metadata: ProviderMetadata,
     /// The key set fetched from [`ProviderMetadata::jwks_uri`].
     pub jwks: Jwks,
+    /// The `max-age` in seconds of the key set's `Cache-Control` header, when it has one.
+    pub jwks_max_age: Option<u64>,
 }
 
 /// Authorization server configuration: OAuth 2.0 Authorization Server Metadata (RFC 8414,
@@ -147,6 +172,13 @@ pub struct ProviderMetadata {
 }
 
 impl ProviderMetadata {
+    /// Whether the issuer sends `iss` with every authorization response (RFC 9207).
+    pub fn authorization_response_iss_parameter_supported(&self) -> bool {
+        self.other
+            .get("authorization_response_iss_parameter_supported")
+            == Some(&Value::Bool(true))
+    }
+
     /// Parses and checks an OpenID Connect provider configuration document that was published for
     /// `expected_issuer`.
     pub fn from_json(expected_issuer: &str, body: &str) -> Result<Self, Error> {
@@ -237,6 +269,11 @@ impl ProviderMetadata {
             };
             if !is_acceptable_url(url, loopback_issuer) {
                 return Err(Error::InsecureUrl {
+                    field: name.clone(),
+                });
+            }
+            if !BROWSER_ENDPOINTS.contains(&name.as_str()) && !same_origin(url, expected_issuer) {
+                return Err(Error::ForeignOrigin {
                     field: name.clone(),
                 });
             }
@@ -373,6 +410,19 @@ const PRIVATE_KEY_MEMBERS: [&str; 8] = ["d", "p", "q", "dp", "dq", "qi", "oth", 
 pub struct Jwks {
     /// The keys in the set.
     pub keys: Vec<Jwk>,
+    /// The issuer's revocation epoch (a positive number of seconds since the Unix epoch): once it is
+    /// in the past, tokens issued before it are revoked.
+    #[serde(
+        default,
+        deserialize_with = "positive_integer",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub revocation_epoch: Option<u64>,
+}
+
+/// A positive integer, or `None` for any other value.
+fn positive_integer<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Option<u64>, D::Error> {
+    Ok(Value::deserialize(value)?.as_u64().filter(|n| *n > 0))
 }
 
 /// A JSON Web Key (RFC 7517, section 4).
@@ -442,15 +492,40 @@ pub fn discover_with_timeout(issuer: &str, timeout: Duration) -> Result<Discover
     let deadline = now
         .checked_add(timeout)
         .unwrap_or_else(|| now + Duration::from_secs(365 * 24 * 60 * 60));
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .https_only(!is_loopback(issuer_host))
+    let agent = agent(is_loopback(issuer_host));
+    discover_using(issuer, deadline, |url, left| fetch(&agent, url, left))
+}
+
+/// The built-in HTTP client: TLS certificates verified, no redirect followed, plain `http` only for a
+/// loopback issuer. No connection is kept: a request on one the server has just closed would end
+/// without an answer.
+fn agent(loopback_issuer: bool) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .https_only(!loopback_issuer)
         .max_redirects(0)
+        .max_idle_connections(0)
         .http_status_as_error(false)
         .user_agent(concat!("rakomi-rust/", env!("CARGO_PKG_VERSION")))
         .build()
-        .into();
+        .into()
+}
 
-    discover_using(issuer, deadline, |url, left| fetch(&agent, url, left))
+/// A document read for discovery.
+struct Fetched {
+    body: String,
+    /// The `max-age` of its `Cache-Control` header, in seconds.
+    max_age: Option<u64>,
+}
+
+/// The `max-age` directive of a `Cache-Control` header, in seconds.
+fn max_age(cache_control: &str) -> Option<u64> {
+    cache_control.split(',').find_map(|directive| {
+        let (name, seconds) = directive.split_once('=')?;
+        if !name.trim().eq_ignore_ascii_case("max-age") {
+            return None;
+        }
+        seconds.trim().parse().ok()
+    })
 }
 
 /// Runs discovery with `fetch` as the transport: the configuration from the first discovery URL
@@ -459,7 +534,7 @@ pub fn discover_with_timeout(issuer: &str, timeout: Duration) -> Result<Discover
 fn discover_using(
     issuer: &str,
     deadline: Instant,
-    mut fetch: impl FnMut(&str, Duration) -> Result<String, Error>,
+    mut fetch: impl FnMut(&str, Duration) -> Result<Fetched, Error>,
 ) -> Result<Discovery, Error> {
     let mut get = |url: &str| {
         let left = deadline.saturating_duration_since(Instant::now());
@@ -471,8 +546,8 @@ fn discover_using(
     let mut last_error = None;
     let mut found = None;
     for (url, openid_configuration) in discovery_urls(issuer)?.into_iter().zip([false, true]) {
-        let parsed =
-            get(&url).and_then(|body| ProviderMetadata::parse(issuer, &body, openid_configuration));
+        let parsed = get(&url)
+            .and_then(|read| ProviderMetadata::parse(issuer, &read.body, openid_configuration));
         match parsed {
             Ok(metadata) => {
                 found = Some(metadata);
@@ -503,11 +578,15 @@ fn discover_using(
             err
         }
     };
-    let body = get(&metadata.jwks_uri)
+    let read = get(&metadata.jwks_uri)
         .map_err(key_set_request_failed)
         .map_err(timed_out)?;
-    let jwks = Jwks::from_json(&body).map_err(timed_out)?;
-    Ok(Discovery { metadata, jwks })
+    let jwks = Jwks::from_json(&read.body).map_err(timed_out)?;
+    Ok(Discovery {
+        metadata,
+        jwks,
+        jwks_max_age: read.max_age,
+    })
 }
 
 /// Whether a discovery URL's failure moves on to the next URL: the document could not be
@@ -516,6 +595,7 @@ fn falls_through(err: &Error) -> bool {
     matches!(
         err,
         Error::Http { .. }
+            | Error::TooLarge { .. }
             | Error::UnexpectedStatus { .. }
             | Error::Json {
                 document: Document::Configuration,
@@ -535,6 +615,9 @@ fn key_set_request_failed(err: Error) -> Error {
         Error::UnexpectedStatus { status, .. } => Error::KeySetRequest {
             status: Some(status),
             source: None,
+        },
+        Error::TooLarge { .. } => Error::TooLarge {
+            document: Document::KeySet,
         },
         other => other,
     }
@@ -574,6 +657,9 @@ pub fn validate_issuer(issuer: &str) -> Result<(), Error> {
 
 /// [`validate_issuer`], returning the issuer's host.
 fn check_issuer(issuer: &str) -> Result<&str, Error> {
+    if issuer.trim().is_empty() {
+        return Err(Error::InvalidIssuer(MISSING_ISSUER));
+    }
     if issuer.contains('?') || issuer.contains('#') {
         return Err(Error::InvalidIssuer(
             "the issuer must not have a query or a fragment",
@@ -633,6 +719,24 @@ fn is_loopback(host: &str) -> bool {
         .any(|loopback| host.eq_ignore_ascii_case(loopback))
 }
 
+/// Whether two URLs [`split_url`] accepts have the same scheme, host and port.
+fn same_origin(a: &str, b: &str) -> bool {
+    let origin = |url: &str| {
+        let (https, host) = split_url(url)?;
+        let rest = &url[url.find("://")? + 3 + host.len()..];
+        let port = rest.strip_prefix(':').map_or("", |rest| {
+            &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())]
+        });
+        let port = match port {
+            "" if https => 443,
+            "" => 80,
+            port => port.parse::<u16>().ok()?,
+        };
+        Some((https, host.to_ascii_lowercase(), port))
+    };
+    matches!((origin(a), origin(b)), (Some(a), Some(b)) if a == b)
+}
+
 /// Whether a URL read from a configuration is acceptable: `https`, or plain `http` only when both
 /// the issuer and the URL are on a loopback host.
 fn is_acceptable_url(url: &str, loopback_issuer: bool) -> bool {
@@ -648,6 +752,9 @@ fn is_acceptable_url(url: &str, loopback_issuer: bool) -> bool {
 fn request_failed(url: &str, e: ureq::Error) -> Error {
     match e {
         ureq::Error::Timeout(_) => Error::Timeout,
+        ureq::Error::BodyExceedsLimit(_) => Error::TooLarge {
+            document: Document::Configuration,
+        },
         ureq::Error::StatusCode(status) => Error::UnexpectedStatus {
             url: url.to_owned(),
             status,
@@ -710,7 +817,7 @@ fn replace_ignoring_ascii_case(text: &str, part: &str, with: &str) -> String {
     out
 }
 
-fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error> {
+fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<Fetched, Error> {
     let failed = |e: ureq::Error| request_failed(url, e);
     let mut response = agent
         .get(url)
@@ -727,6 +834,11 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
             status,
         });
     }
+    let max_age = response
+        .headers()
+        .get("cache-control")
+        .and_then(|value| value.to_str().ok())
+        .and_then(max_age);
     // The body is checked as UTF-8 here, on the bytes the server sent, whatever charset its
     // `Content-Type` names: a valid UTF-8 body is read and checked like any other, a body that is
     // not valid UTF-8 moves on. ureq's `charset` feature (off here, but any other crate in a build
@@ -744,7 +856,8 @@ fn fetch(agent: &ureq::Agent, url: &str, left: Duration) -> Result<String, Error
         .limit(MAX_BODY_BYTES)
         .read_to_vec()
         .map_err(failed)?;
-    String::from_utf8(bytes).map_err(|_| not_utf8(url, "body is not valid UTF-8"))
+    let body = String::from_utf8(bytes).map_err(|_| not_utf8(url, "body is not valid UTF-8"))?;
+    Ok(Fetched { body, max_age })
 }
 
 /// A body that is not UTF-8 as a failed request, so discovery moves on to the next URL.
@@ -813,10 +926,73 @@ impl fmt::Display for Document {
     }
 }
 
-/// Why discovery failed.
+/// A refusal of the authorization server, or an answer of it that cannot be used.
+///
+/// The message never holds a client secret, an authorization code, a PKCE verifier or a token.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct OAuthError {
+    /// `oauth/<error>` as the server sent it (`oauth/invalid_grant`, `oauth/access_denied`, …; an
+    /// unknown one is `oauth/server_error`), `oauth/issuer_mismatch`,
+    /// `oauth/invalid_token_response`, `oauth/network_error` or `oauth/temporarily_unavailable`.
+    pub code: String,
+    /// What happened.
+    pub message: String,
+    /// The HTTP status, when the server answered.
+    pub status: Option<u16>,
+    /// The `error` the server sent (RFC 6749, section 5.2).
+    pub error: Option<String>,
+    /// The `error_description` the server sent.
+    pub error_description: Option<String>,
+    /// The `X-Request-Id` header, or `request_id` in the body.
+    pub request_id: Option<String>,
+    /// How long to wait before trying again, from the `Retry-After` header (at most 120 seconds).
+    pub retry_after: Option<Duration>,
+}
+
+impl From<OAuthError> for Error {
+    fn from(error: OAuthError) -> Self {
+        Error::OAuth(Box::new(error))
+    }
+}
+
+/// Every failure of this crate. [`Error::code`] is stable and is what callers compare.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
+    /// A missing or invalid option of the [`Client`] or of a call, found before any request.
+    Config {
+        /// `config/missing_client_id`, `config/invalid_option`, `config/missing_pin`,
+        /// `config/missing_nonce` or `config/unsupported_operation`.
+        code: &'static str,
+        /// What is wrong.
+        reason: String,
+    },
+    /// The `state` returned to the redirect URI is not the one stored for this sign-in.
+    StateMismatch,
+    /// The authorization server refused a request, or sent an answer that cannot be used.
+    OAuth(Box<OAuthError>),
+    /// The outcome of a refresh is unknown: the server may have rotated the refresh token and its
+    /// answer was lost. End the session and sign the user in again; never present that token again.
+    RefreshOutcomeUnknown,
+    /// A token failed verification.
+    Token {
+        /// `token/…`, `jwks/fetch_failed`, `jwks/no_matching_key` or `auth/environment_mismatch`.
+        code: &'static str,
+        /// What is wrong.
+        reason: String,
+    },
+    /// `jwks_uri` or an endpoint a client may send a credential, a code or a token to is not on the
+    /// issuer's origin.
+    ForeignOrigin {
+        /// The configuration member holding the URL.
+        field: String,
+    },
+    /// A document is larger than [`MAX_BODY_BYTES`].
+    TooLarge {
+        /// The document.
+        document: Document,
+    },
     /// The issuer given is not acceptable.
     InvalidIssuer(&'static str),
     /// A URL in the configuration is not an acceptable `https` URL.
@@ -863,7 +1039,7 @@ pub enum Error {
         /// Why: the parser's message cut at 80 characters and escaped, or a plain reason.
         source: Box<dyn std::error::Error + Send + Sync>,
     },
-    /// The request failed: connection, TLS or body too large.
+    /// The request failed: connection, TLS or a body that is not UTF-8.
     Http {
         /// The URL requested.
         url: String,
@@ -896,9 +1072,128 @@ pub enum Error {
     Timeout,
 }
 
+impl Error {
+    /// The stable code of this error, `"namespace/name"`: for example `config/missing_issuer`,
+    /// `discovery/timeout`, `state/mismatch`, `oauth/invalid_grant` or `token/expired`.
+    pub fn code(&self) -> &str {
+        match self {
+            Error::Config { code, .. } | Error::Token { code, .. } => code,
+            Error::StateMismatch => "state/mismatch",
+            Error::OAuth(error) => &error.code,
+            Error::RefreshOutcomeUnknown => "auth/refresh_outcome_unknown",
+            Error::InvalidIssuer(MISSING_ISSUER) => "config/missing_issuer",
+            Error::InvalidIssuer(_) => "config/invalid_issuer",
+            Error::IssuerMismatch { .. } => "discovery/issuer_mismatch",
+            Error::TooLarge { .. } => "discovery/too_large",
+            Error::Timeout => "discovery/timeout",
+            Error::Http { .. }
+            | Error::UnexpectedStatus { .. }
+            | Error::KeySetRequest { .. }
+            | Error::NoDocument { .. } => "discovery/failed",
+            Error::InsecureUrl { .. }
+            | Error::ForeignOrigin { .. }
+            | Error::WrongType { .. }
+            | Error::MissingField { .. }
+            | Error::EmptyKeySet
+            | Error::PrivateKeyMember { .. }
+            | Error::TooDeep
+            | Error::UnpairedSurrogate
+            | Error::Json { .. } => "discovery/invalid_document",
+        }
+    }
+
+    /// What the authorization server said, when this is an [`Error::OAuth`].
+    pub fn oauth(&self) -> Option<&OAuthError> {
+        match self {
+            Error::OAuth(error) => Some(error),
+            _ => None,
+        }
+    }
+
+    /// The same error for another caller that waited for it. Sources are kept as their text.
+    fn duplicate(&self) -> Self {
+        let plain = |source: &(dyn std::error::Error + Send + Sync)| source.to_string().into();
+        match self {
+            Error::Config { code, reason } => Error::Config {
+                code,
+                reason: reason.clone(),
+            },
+            Error::StateMismatch => Error::StateMismatch,
+            Error::OAuth(error) => Error::OAuth(error.clone()),
+            Error::RefreshOutcomeUnknown => Error::RefreshOutcomeUnknown,
+            Error::Token { code, reason } => Error::Token {
+                code,
+                reason: reason.clone(),
+            },
+            Error::ForeignOrigin { field } => Error::ForeignOrigin {
+                field: field.clone(),
+            },
+            Error::TooLarge { document } => Error::TooLarge {
+                document: *document,
+            },
+            Error::InvalidIssuer(reason) => Error::InvalidIssuer(reason),
+            Error::InsecureUrl { field } => Error::InsecureUrl {
+                field: field.clone(),
+            },
+            Error::WrongType { field } => Error::WrongType {
+                field: field.clone(),
+            },
+            Error::IssuerMismatch { expected, actual } => Error::IssuerMismatch {
+                expected: expected.clone(),
+                actual: actual.clone(),
+            },
+            Error::MissingField { document, field } => Error::MissingField {
+                document: *document,
+                field,
+            },
+            Error::EmptyKeySet => Error::EmptyKeySet,
+            Error::PrivateKeyMember { member } => Error::PrivateKeyMember { member },
+            Error::TooDeep => Error::TooDeep,
+            Error::UnpairedSurrogate => Error::UnpairedSurrogate,
+            Error::Json { document, source } => Error::Json {
+                document: *document,
+                source: plain(source.as_ref()),
+            },
+            Error::Http { url, source } => Error::Http {
+                url: url.clone(),
+                source: plain(source.as_ref()),
+            },
+            Error::UnexpectedStatus { url, status } => Error::UnexpectedStatus {
+                url: url.clone(),
+                status: *status,
+            },
+            Error::KeySetRequest { status, source } => Error::KeySetRequest {
+                status: *status,
+                source: source.as_ref().map(|source| plain(source.as_ref())),
+            },
+            Error::NoDocument { issuer } => Error::NoDocument {
+                issuer: issuer.clone(),
+            },
+            Error::Timeout => Error::Timeout,
+        }
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Error::Config { reason, .. } | Error::Token { reason, .. } => f.write_str(reason),
+            Error::StateMismatch => {
+                f.write_str("the state of the callback is not the one stored for this sign-in")
+            }
+            Error::OAuth(error) => f.write_str(&error.message),
+            Error::RefreshOutcomeUnknown => f.write_str(
+                "the outcome of the refresh is unknown: end the session and never present this \
+                 refresh token again",
+            ),
+            Error::ForeignOrigin { field } => write!(
+                f,
+                "the configuration member {} is not on the origin of the issuer",
+                shown(field)
+            ),
+            Error::TooLarge { document } => {
+                write!(f, "the {document} is larger than {MAX_BODY_BYTES} bytes")
+            }
             Error::InvalidIssuer(reason) => write!(f, "invalid issuer: {reason}"),
             Error::InsecureUrl { field } => write!(
                 f,
@@ -1021,6 +1316,13 @@ mod tests {
         }
     }
 
+    fn fetched(body: String) -> Fetched {
+        Fetched {
+            body,
+            max_age: None,
+        }
+    }
+
     fn far() -> Instant {
         Instant::now() + Duration::from_secs(60)
     }
@@ -1044,6 +1346,7 @@ mod tests {
                 .find(|(u, _)| u == url)
                 .and_then(|(_, r)| r.take())
                 .unwrap_or_else(|| Err(not_found(url)))
+                .map(fetched)
         });
         (result, requested)
     }
@@ -1839,11 +2142,11 @@ mod tests {
             requested.push(url.to_owned());
             if url == late {
                 std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
-                return answer(url);
+                return answer(url).map(fetched);
             }
             match url {
-                OIDC_URL => Ok(metadata().to_string()),
-                JWKS_URL => Ok(key_set()),
+                OIDC_URL => Ok(fetched(metadata().to_string())),
+                JWKS_URL => Ok(fetched(key_set())),
                 _ => Err(not_found(url)),
             }
         });
@@ -2140,22 +2443,93 @@ mod tests {
     }
 
     #[test]
+    fn only_browser_endpoints_may_be_on_another_origin() {
+        for name in ["authorization_endpoint", "end_session_endpoint"] {
+            let mut v = metadata();
+            v[name] = json!("https://accounts.example.com/x");
+            assert!(parse(&v).is_ok(), "{name}");
+        }
+        for name in [
+            "jwks_uri",
+            "token_endpoint",
+            "revocation_endpoint",
+            "userinfo_endpoint",
+            "introspection_endpoint",
+        ] {
+            for url in [
+                "https://accounts.example.com/x",
+                "https://auth.example.com:8443/x",
+                "https://auth.example.com:99999/x",
+                "https://auth.example.com.evil.example/x",
+            ] {
+                let mut v = metadata();
+                v[name] = json!(url);
+                let err = parse(&v).unwrap_err();
+                assert_eq!(err.code(), "discovery/invalid_document", "{name} {url}");
+                assert!(!err.to_string().contains("evil"), "{err}");
+            }
+            for url in [
+                "https://auth.example.com:443/x",
+                "HTTPS://AUTH.example.com?x=1",
+            ] {
+                let mut v = metadata();
+                v[name] = json!(url);
+                assert!(parse(&v).is_ok(), "{name} {url}");
+            }
+        }
+    }
+
+    #[test]
+    fn reads_max_age_and_the_revocation_epoch() {
+        for (header, seconds) in [
+            ("max-age=600", Some(600)),
+            ("public, Max-Age = 60, must-revalidate", Some(60)),
+            ("s-maxage=5", None),
+            ("max-age=-1", None),
+            ("no-store", None),
+        ] {
+            assert_eq!(max_age(header), seconds, "{header}");
+        }
+        for (epoch, kept) in [
+            ("5", Some(5)),
+            ("0", None),
+            ("-5", None),
+            ("1.5", None),
+            ("\"5\"", None),
+            ("null", None),
+        ] {
+            let body = format!(r#"{{"keys":[{{"kty":"RSA"}}],"revocation_epoch":{epoch}}}"#);
+            assert_eq!(
+                Jwks::from_json(&body).unwrap().revocation_epoch,
+                kept,
+                "{epoch}"
+            );
+        }
+    }
+
+    #[test]
     fn loopback_issuer_accepts_http_on_loopback_hosts_only() {
         let issuer = "http://localhost:3001/t/x";
         let as_url = "http://localhost:3001/.well-known/oauth-authorization-server/t/x";
-        let mut v = as_metadata(issuer);
-        v["jwks_uri"] = json!("http://127.0.0.1:3001/jwks.json");
-        v["token_endpoint"] = json!("http://[::1]:3001/oauth/token");
+        let local = || {
+            let mut v = as_metadata(issuer);
+            v["jwks_uri"] = json!("http://LOCALHOST:3001/jwks.json");
+            v["token_endpoint"] = json!("http://localhost:3001/oauth/token");
+            v["userinfo_endpoint"] = json!("http://localhost:3001/userinfo");
+            v
+        };
+        let mut v = local();
+        v["end_session_endpoint"] = json!("http://[::1]:3000/logout");
         v["authorization_endpoint"] = json!("https://accounts.example.com/authorize");
         let (result, requested) = run(
             issuer,
             vec![
                 (as_url, Ok(v.to_string())),
-                ("http://127.0.0.1:3001/jwks.json", Ok(key_set())),
+                ("http://LOCALHOST:3001/jwks.json", Ok(key_set())),
             ],
         );
         assert_eq!(result.unwrap().metadata.issuer, issuer);
-        assert_eq!(requested, [as_url, "http://127.0.0.1:3001/jwks.json"]);
+        assert_eq!(requested, [as_url, "http://LOCALHOST:3001/jwks.json"]);
 
         for url in [
             "http://auth.example.com/x",
@@ -2164,7 +2538,7 @@ mod tests {
             "http://127.0.0.1.evil.com/x",
             "http://[::ffff:127.0.0.1]/x",
         ] {
-            let mut v = as_metadata(issuer);
+            let mut v = local();
             v["userinfo_endpoint"] = json!(url);
             let (result, requested) = run(issuer, vec![(as_url, Ok(v.to_string()))]);
             assert!(
@@ -2263,12 +2637,11 @@ mod tests {
         let issuer = format!("http://127.0.0.1:{port}");
         let result = discover_with_timeout(&issuer, Duration::from_secs(5));
         match result {
-            Err(Error::Http { source, .. }) => assert!(
-                source
-                    .to_string()
-                    .contains("larger than request limit: 1048576"),
-                "{source:?}"
-            ),
+            Err(
+                error @ Error::TooLarge {
+                    document: Document::Configuration,
+                },
+            ) => assert_eq!(error.code(), "discovery/too_large"),
             other => panic!("{other:?}"),
         }
         server.join().unwrap();

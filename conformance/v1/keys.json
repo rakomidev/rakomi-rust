@@ -1,0 +1,119 @@
+{
+  "description": "TEST-ONLY keys of the Rakomi SDK conformance vectors. Published on purpose so every SDK can check the pre-signed tokens; they sign nothing outside these vectors and are trusted by no Rakomi service.",
+  "keys": {
+    "rsa-rs256": {
+      "alg": "RS256",
+      "public": {
+        "kty": "RSA",
+        "n": "o9Yf8ehn0Q5sEV_Gs6_Q-AKtcao4zCKT729FIRhpRmLwpSUbTpGPxOr5iZHR0OQaHchVJdzNug3SVAmPinCTL7C8nD3PYt3bGmKkgJqua7YHD-9D3UrwYqzZy3Pl6M8KEaFZTZNMWKzg_X4UIbEgADX1DguqkvBEuz7OsesZKd_pLZ7Va3BQnO7j3d3-D2g_lEgwbMHowW6pcZqngD7_KSsFgwphUfDd_xj0ow8sQYK-FhrBB1AfzKAf9-_pINSVsnFLWfxo7tQlVE7EMUUFOn0X6hvTTNusieCxmwSF4qh6le6K66DqjzJnBt6LdGxBDz6lqmrLI-CoV1zFl7SapQ",
+        "e": "AQAB",
+        "kid": "rsa-rs256",
+        "alg": "RS256",
+        "use": "sig"
+      },
+      "private": {
+        "kty": "RSA",
+        "n": "o9Yf8ehn0Q5sEV_Gs6_Q-AKtcao4zCKT729FIRhpRmLwpSUbTpGPxOr5iZHR0OQaHchVJdzNug3SVAmPinCTL7C8nD3PYt3bGmKkgJqua7YHD-9D3UrwYqzZy3Pl6M8KEaFZTZNMWKzg_X4UIbEgADX1DguqkvBEuz7OsesZKd_pLZ7Va3BQnO7j3d3-D2g_lEgwbMHowW6pcZqngD7_KSsFgwphUfDd_xj0ow8sQYK-FhrBB1AfzKAf9-_pINSVsnFLWfxo7tQlVE7EMUUFOn0X6hvTTNusieCxmwSF4qh6le6K66DqjzJnBt6LdGxBDz6lqmrLI-CoV1zFl7SapQ",
+        "e": "AQAB",
+        "d": "EpYQRi52FpSTBG6P2WMc6wHMwNwNePUEQNGn7z74dGx1fdqljCZ9v5pjiCyDd7Xk05OeOz8fFJgMUA3Mm6k1PWAIqZXmgMIH4OinXlKN7ni2OOPNGF3vwtX2mDrT7nMMYp8iBSesbdPg60kCCidwqK12WStQJL6-oVpY8vynfGU0s7WEfqd1_izKAm1dk6sowcMvAGAUINBZbgChhPEHHbB1o3JmSl9XWUtEvTdZJs9X2uLmKR_v0vdEpKutHqAvqoMz8_QYjsTpZ3bD3Nc5oar1zlOCy06AI0ZPSZJiysk7BZBQNuu9R7N2iWrRNbgXLJgzfEUWdDLLPnFHcTS24Q",
+        "p": "zzkk3YWESm0_F-skL7ZQnyatuy4Z-pQKdM4YET55lc6kpsS1f9zTL9Et0MQW2YexYL-PE1AEj6zb-23HXyrp9Eisv13G9a77LrgboAtRNI37zehEipmVGFf9W4sbyUpDwJA5xwSaSlQGpdYCOFCshRE4uoKeCdrVpreGMl-_aKE",
+        "q": "ymaUWqm55uqhY4Xe2NuEF8Z31dGCcQJBop0nt7_AOjdSwKOyR8YqnGYTFMXOHx9pizHdpzCtJ_wxnk4dFHlI457rYTSd5uoGScuz5oBIukU0A5LNGKfMpTH8CiZ5Uzu5ot1ZCyukxPBL-_jRSN5ocSeUTfHH25un_OhTxu2_34U",
+        "dp": "XwJ0RJzS6szsAKtvC_ErRc0WGpwojRsTMDrODhn25Ri5pTzLerRkn6foua8uSs5MJW-uycwGS1mWAtFyd8_VNIudqJ_2eO6he-otwFNwCAiRSvcTdfi0w1SUdURymPfT2JZH51fU5f9gjOhyXB-g-eHLgLgifaI4ExhSDwaXXAE",
+        "dq": "TeKJZhX37o8NSaHjLinSu99oj8QOYPRQU4YMGZ5VF1HgqzaSzSHJleOFpjGz7rAEykaHF-YYS9G1Okiu0gkV7lliFEbOGGSnxM_5S1LEKcGlkVZ1S-6ORmdkqHdDqq7J8Y0hzbWesxYQ90Y5KsRDBoAHhrLqiGxuiVjRnDQy6I0",
+        "qi": "EYzOGlqnNUvCCA5aKhnZvkZzdO6lFcoKJsD7FTBvr42xY-BfnaWO7gJRT4keL9nGVjffXM4Tm6HSkxv7TP1l3RVRG7d4KdLHi8kTRE7_Qp5yil55R6y9_OvaaQBd0asO4AHM-1o8Rwa1jF3-H526KpwryLaLdVhFV3yw4KT5qNw",
+        "kid": "rsa-rs256",
+        "alg": "RS256"
+      }
+    },
+    "rsa-ps256": {
+      "alg": "PS256",
+      "public": {
+        "kty": "RSA",
+        "n": "5OF-PPIgAw7yf07puHV5MIxqWP5o_Zwro7nQGIwSpfB766pLOZUNb1iRqnTW8seFB5GedWsg5WW0wxqnecPWzLSG1OLLJVPnqIUfjVShRnavXPsAvHg60Qkyfv2400jDUQNZlC4Sl0hNOP89ZLywvlw54IhgN-pg-97q2i6usC-5-LZEVQpESrf95g4o5hq3PlVfeIP9ubvvi28p4KZsA3v-6Oovs_Cby6DBGAky3ZuGuM4zHSD9RZOaW2UKbvbuNRL1w0QaSgc9--warG8A-Ag33TUNnMu0GEnt0MoJ9u9OFEZEznLmBMIHG3q-Ed2SEDXi9IaOofwd69Le1NT-AQ",
+        "e": "AQAB",
+        "kid": "rsa-ps256",
+        "alg": "PS256",
+        "use": "sig"
+      },
+      "private": {
+        "kty": "RSA",
+        "n": "5OF-PPIgAw7yf07puHV5MIxqWP5o_Zwro7nQGIwSpfB766pLOZUNb1iRqnTW8seFB5GedWsg5WW0wxqnecPWzLSG1OLLJVPnqIUfjVShRnavXPsAvHg60Qkyfv2400jDUQNZlC4Sl0hNOP89ZLywvlw54IhgN-pg-97q2i6usC-5-LZEVQpESrf95g4o5hq3PlVfeIP9ubvvi28p4KZsA3v-6Oovs_Cby6DBGAky3ZuGuM4zHSD9RZOaW2UKbvbuNRL1w0QaSgc9--warG8A-Ag33TUNnMu0GEnt0MoJ9u9OFEZEznLmBMIHG3q-Ed2SEDXi9IaOofwd69Le1NT-AQ",
+        "e": "AQAB",
+        "d": "E95DMBUwlDNi94wpG7sO1xkJTkpfYMyCuUay-r6GC-ORTkbNGuWGcgj1NB_KXO7W7G5GnBi9lUw74cfZi-dlKQXuwmIhkk7zSByuPX2ANnatCFw9lx60tFqhCIcL2UNyuQCacROCx6EeGvmFIc6DZTLqT0RnXdM5sgOKzX_J6D9CS8qcAm3fLNMYvTHN-NqnFUMT85dB0MY7nzhohgQYj3eDNjeqbIiFR_6P9zOXo-PsNYxADhSEkYaL8ClhDHDNkGYVELLrDwCF1LmceZe1jGCNg2ynM80xb0seQSIGjwBxs-p80XDxBHexIzhI2Brm57sx95TK9modIvM2XBG05Q",
+        "p": "_N1KwrZ_Cvp3Cz7ZJN_QMcg3c4fdsA3zcECDJTu6APpSf5HZHr3JJ7vin9HFD11zlvM3XnUSJQB2vVYK526e6cLPLl2adZU_lr_xG4UrcVJ4qoTHEzmjbhlKt8Oo04sXDyHXgpYecltklKi-U6Porai3XGufgqTpbVdWkVXJwX8",
+        "q": "57gQ7pr-h4ke0Cu0faCnrB6WGsyNCmVbfdURYQIiQZD3Vn44rn6YDKzi_G5KT4h0nFKBeVag-QcCP336_8ZvxtVeZcJFiAAVDyvOTbZxXSdg8B6ZJiapI-jsJuASsRZvrmTEUGAes8RVI9a0fjYrS7GacEUwjQlmOnRXKh1CAH8",
+        "dp": "6fhYlJIIO0BFpkIg6d2t5mI77MpqddxyxArtTiZVlVIJw8BQBgHVfs56gya2D-GIcsPZF617fIFRXR-gN0REBkgbK-uwX9wZWoN_tNcju1d0D1OMYF2UuursF90S-apZS8ckgdAlm-q0xljcwseHJChYgUuT7G5rDqEhmJiodkE",
+        "dq": "tc1R45NR3k80EMopm2NgCogY5z_T7PMnPGvebck5zU2K8Z6opCeI7nD6ymlR_mKmczu8f9H7DEd2eRBDzUgIzOz9WkN5QEIoQ7Xv8EMTYK4TvXGUYT11-Um3dqzZnX1n9GD1McaocAy7bBn5lQi1IXdgH3P5qr5UKcq71LwN28s",
+        "qi": "VYn3R_5AdpLFtbDHFKKWJc7q34T56lsaLG6zo-Q9NsxRWBsqyZaaifrlACis8Qvb4EOhFUwTZcRUeHUo085La0kq_p0HOrE0DNTfN-sQTBSCzixQu0CfVfMLioo3ovsLNehuLTCZz0R5J9xYOJKxcnhCiB3HUvrDovZdgspXI-A",
+        "kid": "rsa-ps256",
+        "alg": "PS256"
+      }
+    },
+    "ec-es256": {
+      "alg": "ES256",
+      "public": {
+        "kty": "EC",
+        "x": "2SFHT-maeB4fsZgoIMJlGBnoDn9o8erCA2bqC6_S_TU",
+        "y": "mKS0LjBxdI4txuQfeA7duF5GzmWhyTZ4zdoN1HQGZ_0",
+        "crv": "P-256",
+        "kid": "ec-es256",
+        "alg": "ES256",
+        "use": "sig"
+      },
+      "private": {
+        "kty": "EC",
+        "x": "2SFHT-maeB4fsZgoIMJlGBnoDn9o8erCA2bqC6_S_TU",
+        "y": "mKS0LjBxdI4txuQfeA7duF5GzmWhyTZ4zdoN1HQGZ_0",
+        "crv": "P-256",
+        "d": "Grc0sQ_E4mkNa7ukjAZUjDm_FfhLbO96XYKfWEDJKvc",
+        "kid": "ec-es256",
+        "alg": "ES256"
+      }
+    },
+    "other-rsa": {
+      "alg": "RS256",
+      "public": {
+        "kty": "RSA",
+        "n": "yCwt9fQY5fa_2d-SKnYdAqhBVKRORP0P6w66_mjPHcnvjIwHHvNyIjEZVQ1gbsCpgXpSNuaEJvzBQhRqXKb8wouW7Q-6IW5NMOmezSfCxXEjL9rR1sAQR-oFI9eAvPqeM0Tn58POhC6j6kHWoGs6bn1tM-Z-Wv2jicOH1XsTUSXrVoIT_dRWou56uHhwYX7nWEXNPAfCVtnsXoV1r2-iJ2c_CpmJbunyd1rF_9YEn4Pv6ILjS_jzacNSD2sZ4CqlcaWdrMW5dA9oazgqELC_VS2y5GY0Q0hF18QLuGL4odUL29HTy3e6_umKAMgTRO59hZ_8PKDNhk7AeCGRxJzOFw",
+        "e": "AQAB",
+        "kid": "other-rsa",
+        "alg": "RS256",
+        "use": "sig"
+      },
+      "private": {
+        "kty": "RSA",
+        "n": "yCwt9fQY5fa_2d-SKnYdAqhBVKRORP0P6w66_mjPHcnvjIwHHvNyIjEZVQ1gbsCpgXpSNuaEJvzBQhRqXKb8wouW7Q-6IW5NMOmezSfCxXEjL9rR1sAQR-oFI9eAvPqeM0Tn58POhC6j6kHWoGs6bn1tM-Z-Wv2jicOH1XsTUSXrVoIT_dRWou56uHhwYX7nWEXNPAfCVtnsXoV1r2-iJ2c_CpmJbunyd1rF_9YEn4Pv6ILjS_jzacNSD2sZ4CqlcaWdrMW5dA9oazgqELC_VS2y5GY0Q0hF18QLuGL4odUL29HTy3e6_umKAMgTRO59hZ_8PKDNhk7AeCGRxJzOFw",
+        "e": "AQAB",
+        "d": "GJ_Gr6DthyyJgUXNd0e8Xd1Q3BayQi5XTPUs76r4_5Md0s5O-fG8spQTp7DTkgxFTdY8UuCclSc2puhYBTnNkikV0efDX-VvvXqfvGENxrgaOgLTGXXbCt2w8C3MenLiDzCEzq_5sa0DIQgkXOuT7o-jZWUPWiYlfgb9qLdRMwQdbntBdgTsW2Z8uNY84uKs5rDdLFBpkXZzKnpppeaMzYrS9gmW0j9C3SBI_8g5ZCvhfZPXzv040XMnHHl9A5yO384uh2ur01IonlrkrukGTYi8Zwkhmrfok8dKmW9YN0DeH4-Bz56UPHCq1YbxS0jA8997sGeMrBLldGXn_ImcwQ",
+        "p": "6FaKeKHT_MeeWdXiZJqzuiWw_H1YAd64-mKSKmah2Cox3jKuY5jXeMsYDj2RREghu1pURk5gERS5ArMj9XeSLcAB4GXKNXzDZpdK74shY927C6s32in61IIH3aWPHdczQTRnSZEzkTRA5xysXTF76S2bcyfT3Hg1pXqCxQMPuvE",
+        "q": "3I8HS42Wub5DXAhHfuFq14uwsxzhvHjj5O-EJsHoL5lCUWI4mZ289V-yfNJMFLsM7M8LcwyNZTNRjEa6zmJSZyuaxi5VyLalfdegKSB2_sp7rF_vhbvFXipdCIRx34ke_D1u8SNT2rEp1ZBpe3N4SaODwWqPbo74GKnPb0IqyYc",
+        "dp": "mPrikit7-aU2jtBWEQgL7zWCI74khJayFatxspmBV2PxEe0tBkdNGSwg2r-PNvaHv2TquKBCgPy0FSL_OlFQ3u7eTXK4gh90Sci0fqWNhsQotLY4QF4D2okDxN2OLofUJ8rpd3c0DRfq5EHs_C_o9tAg2uIOjcxZBmx0TmSFpwE",
+        "dq": "puaQ9apiSZJhtK4LNEduK0fo4dFUPOQaSC67iPypMAPAvIcgH5bO27ub_HrC2dkmEbknh9sS0GcCKa2IRQ8AHlRP3fJINgeIue7GoviPM4WUCr_aKBAMbZKPLhfTd_1ydhwi7NT36oCwEI0kVSfu-YKD_IQfn-EOetNdRmsCp9c",
+        "qi": "L1MB4YNUvpgSh-46LuUR2I1FFsEtaVDEWVpdIuMapqTUF_psO2FGqWdk3-_SnLKx8GTOCUkUt0cI45f7o-GEYyvCkrHrDSUxg59lOrmnCu3bK06gKBhvs1GuCLNqrMDahC4qZ27XDKZOX0dHIDEP1XvapZ8skS02I8XkxRhzSJo",
+        "kid": "other-rsa",
+        "alg": "RS256"
+      }
+    },
+    "other-ec": {
+      "alg": "ES256",
+      "public": {
+        "kty": "EC",
+        "x": "fU7_wRTRVGccdooOLOlfG19kB-XUEgt8qv-vX7fzDgY",
+        "y": "A-b0HOR2eoI3uXp_0LRrE1387QYE0o1LYMn8-AIhS3s",
+        "crv": "P-256",
+        "kid": "other-ec",
+        "alg": "ES256",
+        "use": "sig"
+      },
+      "private": {
+        "kty": "EC",
+        "x": "fU7_wRTRVGccdooOLOlfG19kB-XUEgt8qv-vX7fzDgY",
+        "y": "A-b0HOR2eoI3uXp_0LRrE1387QYE0o1LYMn8-AIhS3s",
+        "crv": "P-256",
+        "d": "1yoW-Y6xOXt_Qu1yrkoYQV-ZkZ-fKePLOB-MrRH4-dQ",
+        "kid": "other-ec",
+        "alg": "ES256"
+      }
+    }
+  }
+}

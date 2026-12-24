@@ -1,0 +1,26 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "callback/error-without-iss",
+  "operation": "validate_callback",
+  "description": "iss is checked before the error parameter.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "query": {
+      "error": "access_denied",
+      "state": "state-1"
+    },
+    "expected_state": "state-1"
+  },
+  "expect": {
+    "error": {
+      "code": "oauth/issuer_mismatch"
+    }
+  }
+}

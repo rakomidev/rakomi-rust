@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/missing-exp",
+  "operation": "verify_access_token",
+  "description": "exp is required.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwianRpIjoiNmYxYzJhM2ItNGQ1ZS00ZjYwLThhN2ItOWMwZDFlMmYzYTRiIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSJ9.CMMk8sjYHwuqKynOCJZeIqn7EsqUSLPR7jssyMJGALfNr6DkQS8wo4VDM6ovYbuO2D68dns_BkEaSmN_dX5O9r5q_dAxVOMRSPJI2zvVJOOWNze13slsCu4dvVTDRVl7YZF8m621k_Ok_OgfonaHfd0AvEkFrRDAMp1jzp5kRTJFb0iBDrLDnf6zkHB4YnVFlvfpLScZTmL1yh1btcbuUu0-FHcvps0p3tS6UYzkK0Wcl_-uEGWfqz44F98ooQqM0YQZ2Fk4H7nBRLVccXf54c-n7pIFH2Xa5QGmWKXwoE6TkwsdZx1xLN-ih5hTH6SF-Gpdc1-gWry4HiFF29eCRQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}
