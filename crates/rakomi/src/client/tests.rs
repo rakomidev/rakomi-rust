@@ -11,7 +11,7 @@ use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
 use serde_json::json;
 
 use super::*;
-use crate::transport::Request;
+use crate::transport::{NotSent, Request};
 
 const ISSUER: &str = "https://issuer.test/t/tn_test";
 const METADATA_URL: &str = "https://issuer.test/.well-known/oauth-authorization-server/t/tn_test";
@@ -326,6 +326,95 @@ fn a_refresh_request_takes_at_most_six_seconds() {
     assert_eq!(*lock(&seen), [6, 60].map(Duration::from_secs));
 }
 
+/// A transport whose token requests end one after another as `ends` says; `false` was not sent, `true` was lost.
+struct Ends(Server, Mutex<Vec<bool>>);
+
+impl Transport for Ends {
+    fn send(
+        &self,
+        request: &Request<'_>,
+    ) -> Result<Response, Box<dyn std::error::Error + Send + Sync>> {
+        if request.url != TOKEN_URL {
+            return self.0.send(request);
+        }
+        match lock(&self.1).remove(0) {
+            true => Err("lost".into()),
+            false => Err(NotSent.into()),
+        }
+    }
+}
+
+#[test]
+fn a_refresh_that_was_not_sent_keeps_its_token_unless_the_one_before_was_lost() {
+    for (ends, expected) in [
+        (vec![false], "oauth/network_error"),
+        (vec![true, false], "auth/refresh_outcome_unknown"),
+        (vec![true, true], "auth/refresh_outcome_unknown"),
+    ] {
+        let transport = Ends(Server::new(), Mutex::new(ends));
+        let client = Server::new().client_with(|b| b.transport(transport));
+        assert_eq!(code(client.refresh_token("rt-1", None)), expected);
+    }
+}
+
+#[test]
+fn the_retry_deadline_does_not_follow_the_system_time() {
+    // The answer is lost after 9 seconds of the monotonic clock, while a clock of the caller stands still.
+    let server = Server::new();
+    let (client, offset) = with_offset(server.client());
+    let seconds = Arc::clone(&offset);
+    server.serve(TOKEN_URL, move |_| {
+        seconds.fetch_add(9, Ordering::SeqCst);
+        None
+    });
+    assert_eq!(
+        code(client.refresh_token("rt-1", None)),
+        "auth/refresh_outcome_unknown"
+    );
+    assert_eq!(server.count(TOKEN_URL), 1);
+
+    // A caller's clock that shows more than 8 seconds counts too.
+    let server = Server::new();
+    let now = Arc::new(AtomicU64::new(NOW));
+    let shown = Arc::clone(&now);
+    server.serve(TOKEN_URL, move |_| {
+        now.fetch_add(9, Ordering::SeqCst);
+        None
+    });
+    let client = server.client_with(|b| {
+        b.clock(move || UNIX_EPOCH + Duration::from_secs(shown.load(Ordering::SeqCst)))
+    });
+    assert_eq!(
+        code(client.refresh_token("rt-1", None)),
+        "auth/refresh_outcome_unknown"
+    );
+    assert_eq!(server.count(TOKEN_URL), 1);
+}
+
+#[test]
+fn a_discovery_error_of_a_refresh_means_that_nothing_was_sent() {
+    let server = Server::new();
+    let (client, offset) = with_offset(server.client());
+    client.discover().unwrap();
+    let (issuer, seconds) = (server.clone(), Arc::clone(&offset));
+    server.serve(TOKEN_URL, move |_| {
+        // The discovery and the keys kept expire, and the issuer goes silent, while the answer is on its way.
+        seconds.store(4000, Ordering::SeqCst);
+        issuer.serve(METADATA_URL, |_| None);
+        let mut body = token_body("rt-2");
+        body["id_token"] = vector_token("user-token-shape").into();
+        Some(answer(200, body.to_string()))
+    });
+    assert_eq!(
+        code(client.refresh_token("rt-1", None)),
+        "jwks/fetch_failed"
+    );
+    assert_eq!(server.count(TOKEN_URL), 1);
+    offset.store(4006, Ordering::SeqCst);
+    assert_eq!(code(client.refresh_token("rt-1", None)), "discovery/failed");
+    assert_eq!(server.count(TOKEN_URL), 1);
+}
+
 // ── code exchange and dropped answers ───────────────────────────────────────────────────────────────────────────
 
 #[test]
@@ -584,15 +673,45 @@ fn an_unknown_kid_reads_the_key_set_again_at_most_once_per_30_seconds() {
     assert_eq!(server.count(JWKS_URL), 2);
     // A read that fails counts as the read of these 30 seconds, and known keys still verify.
     offset.store(62, Ordering::SeqCst);
+    let answered = lock(&server.0.routes)[JWKS_URL].clone();
     server.serve(JWKS_URL, |_| Some(answer(500, "")));
-    assert_eq!(
-        [verify(), verify()],
-        ["jwks/fetch_failed", "jwks/no_matching_key"]
-    );
+    // The unknown kid may be a new key's: that is not the token's fault until the key set could be read again.
+    assert_eq!([verify(), verify()], ["jwks/fetch_failed"; 2]);
+    offset.store(91, Ordering::SeqCst);
+    assert_eq!(verify(), "jwks/fetch_failed");
     assert_eq!(server.count(JWKS_URL), 3);
     client
         .verify_access_token(&vector_token("user-token-shape"), &API)
         .unwrap();
+    offset.store(93, Ordering::SeqCst);
+    server.serve(JWKS_URL, move |form| answered(form));
+    assert_eq!(verify(), "jwks/no_matching_key");
+    assert_eq!(server.count(JWKS_URL), 4);
+}
+
+/// The warnings of each thread.
+struct Warnings(Mutex<Vec<(thread::ThreadId, String)>>);
+
+impl log::Log for Warnings {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if record.target() == "rakomi" {
+            lock(&self.0).push((thread::current().id(), record.args().to_string()));
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static WARNINGS: Warnings = Warnings(Mutex::new(Vec::new()));
+
+fn warnings() -> Vec<String> {
+    let all = lock(&WARNINGS.0);
+    let own = all.iter().filter(|(id, _)| *id == thread::current().id());
+    own.map(|(_, text)| text.clone()).collect()
 }
 
 #[test]
@@ -601,6 +720,8 @@ fn keys_are_read_again_after_5_minutes_and_outlive_an_issuer_that_does_not_answe
     let (client, offset) = with_offset(server.client());
     let token = vector_token("user-token-shape");
     let verify = || client.verify_access_token(&token, &API).map(|_| ());
+    log::set_logger(&WARNINGS).unwrap(); // the only test that reads the log
+    log::set_max_level(log::LevelFilter::Warn);
 
     verify().unwrap();
     offset.store(299, Ordering::SeqCst);
@@ -610,6 +731,8 @@ fn keys_are_read_again_after_5_minutes_and_outlive_an_issuer_that_does_not_answe
     verify().unwrap();
     verify().unwrap();
     assert_eq!((server.count(JWKS_URL), server.count(METADATA_URL)), (2, 1));
+
+    assert!(warnings().is_empty());
 
     // From here on the issuer does not answer: the keys read at 301 s are good for their 600 s.
     for url in [METADATA_URL, JWKS_URL] {
@@ -622,6 +745,9 @@ fn keys_are_read_again_after_5_minutes_and_outlive_an_issuer_that_does_not_answe
     offset.store(633, Ordering::SeqCst);
     verify().unwrap();
     assert_eq!(server.count(JWKS_URL), 4);
+    let warned = warnings();
+    assert_eq!(warned.len(), 2);
+    assert!(warned[0].contains("the keys kept are used"), "{warned:?}");
     offset.store(902, Ordering::SeqCst);
     let metadata_reads = server.count(METADATA_URL);
     assert_eq!(code(verify()), "discovery/failed");
@@ -1163,6 +1289,45 @@ fn a_server_that_never_answers_ends_with_the_timeout() {
     );
     assert!(started.elapsed() < Duration::from_secs(3));
     assert_eq!(posts(&requests).len(), 2);
+}
+
+/// How a form posted by the built-in transport to `url` ends when no answer arrives.
+fn post(url: &str, timeout: Duration) -> Result<(), NotSent> {
+    let http = Http::BuiltIn(crate::agent(url.starts_with("http://127.0.0.1")));
+    let answer = http.post(url, &[], "refresh_token=rt-1", timeout)?;
+    assert!(answer.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_request_without_a_connection_was_not_sent() {
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = closed.local_addr().unwrap();
+    drop(closed);
+    assert_eq!(post(&format!("http://{at}/token"), LONG), Err(NotSent));
+    let unknown = "https://name-that-does-not-exist.invalid/token";
+    assert_eq!(post(unknown, LONG), Err(NotSent));
+}
+
+#[test]
+fn a_request_whose_handshake_does_not_end_was_not_sent() {
+    let refusing = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = refusing.local_addr().unwrap();
+    thread::spawn(move || {
+        for stream in refusing.incoming() {
+            let mut stream = stream.unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n"); // does not speak TLS
+        }
+    });
+    assert_eq!(post(&format!("https://{at}/token"), LONG), Err(NotSent));
+
+    // Accepts the connection and never answers. Without TLS the request has left, and no answer is a lost one.
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = silent.local_addr().unwrap();
+    let short = Duration::from_millis(300);
+    assert_eq!(post(&format!("https://{at}/token"), short), Err(NotSent));
+    assert_eq!(post(&format!("http://{at}/token"), short), Ok(()));
 }
 
 #[test]

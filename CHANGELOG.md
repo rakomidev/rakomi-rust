@@ -14,6 +14,9 @@ The full sign-in flow: `rakomi::Client`.
 - A token answer the client cannot use has its tokens revoked before the error is returned.
 - While the issuer does not answer, access tokens are verified with the keys kept until their `max-age` has passed;
   threads that waited for a read that failed share its failure.
+- A refresh request that was never sent (the issuer's name not found, connection refused or timed out, TLS handshake
+  failed) is `oauth/network_error` and its refresh token is still good; a transport of your own says so with the
+  error `NotSent`.
 - `Error::code()` gives every error a stable code; `Error::oauth()` gives what the server said.
 - `Discovery` gains `jwks_max_age`, `Jwks` gains `revocation_epoch`, and `ProviderMetadata` gains
   `authorization_response_iss_parameter_supported()`.

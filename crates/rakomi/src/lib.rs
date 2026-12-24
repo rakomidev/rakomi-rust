@@ -70,7 +70,7 @@ pub use client::{
     ClientBuilder, CodeExchange, EndSessionParams, EndSessionRequest, TokenSet, TokenTypeHint,
     VerifiedAccessToken, DEFAULT_SCOPE,
 };
-pub use transport::{Request, Response, Transport};
+pub use transport::{NotSent, Request, Response, Transport};
 
 /// The deadline [`discover`] applies to the whole call, every request together.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
