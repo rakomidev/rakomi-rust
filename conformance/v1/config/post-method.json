@@ -1,0 +1,17 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/post-method",
+  "operation": "new_client",
+  "description": "client_secret_post with a secret builds.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_post"
+  },
+  "input": {},
+  "expect": {
+    "result": {}
+  }
+}

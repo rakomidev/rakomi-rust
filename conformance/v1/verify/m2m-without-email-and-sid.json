@@ -1,0 +1,22 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/m2m-without-email-and-sid",
+  "operation": "verify_access_token",
+  "description": "An M2M token needs no email or sid.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIiwibTJtIjp0cnVlfQ.X-IJP8pCGDLdPqkN_ZFYfPOn56WcJTvy6vYP7O67JfzA4BSpb5_GdmShyTbFRZ14rlZXMM94ytHEfh_YqW-EBQtLL43S68n8fHaJ3bHKiuZ69OGw_6rQzGf1LMz0TAaf3gDk8U4L5vKyoGpPWEscoN6ERzNxTiifsw4Ina6xSZPg30ga-8ZUqgB9fV4c6LMNuOqjILxVOg85e_L8q0tttGFNQ6GvnMOYvOrLRpRHerUXHQ02gQtuBp5e7H614AjWIAljUj30ncXYd4Ie7wAfmSoGSQHnoOZADelEzsTPdYbckNV5J2OXgq7ZRuot58zmE5gQw_Okm96ZwOwC4DzB9g",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "result": {
+      "claims": {
+        "m2m": true
+      }
+    }
+  }
+}

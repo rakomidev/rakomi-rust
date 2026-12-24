@@ -1,0 +1,28 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/m2m-token-shape",
+  "operation": "verify_access_token",
+  "description": "An M2M token: client_id, no user_id, is_m2m true.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6ImNsaWVudC0xIiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0IiwidGVuYW50X2lkIjoidGVuYW50LTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUiLCJtMm0iOnRydWV9.Bhd6nhTcaewCSUPaim7doBRg1aHqzRfyMKewHr59a949TuuFRhaCXJ_q9q8bu2XcaefmmOHX3aMHZthrfXQkVl5EvjepQ4CnNEd3fBRnC144SayWahJ0OHBc5KhNyvwFpxYTPU5MmCE96nyeWrpTd3rg1rUQgoWVu9wSs_y20_tfcFu4jJ179ZoJ6XuYTGmtk0sN2aT5tbgAxwEobq02JyeQANzA9chnU201QieB6Zwdg_yXeyTH4ZEDmCJMpc-pq-3aiIkX7aH7f3F06r47GLjn9X7b9fWQ1tvZM1Uy_7cFiGz-cxhIvvYFbtAkYD2xllWVVW7FPiEoxNTAw_O0Rw",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "result": {
+      "client_id": "client-1",
+      "user_id": {
+        "$absent": true
+      },
+      "is_m2m": true,
+      "claims": {
+        "sub": "client-1",
+        "m2m": true
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/https-issuer",
+  "operation": "new_client",
+  "description": "An https issuer with a path builds.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "input": {},
+  "expect": {
+    "result": {}
+  }
+}

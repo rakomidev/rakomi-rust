@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/m2m-client-id-conflict",
+  "operation": "verify_access_token",
+  "description": "An M2M token whose client_id and azp differ is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6ImNsaWVudC0xIiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0IiwidGVuYW50X2lkIjoidGVuYW50LTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUiLCJtMm0iOnRydWUsImF6cCI6ImNsaWVudC0yIn0.hGImk81a1Du_Tb_B3Kjf6c1uVpinOiiRKZmzlXz8-bGqiCPXDTZ4MUaKBp1e0HrSIaCu38Xu0Fl4Ctl34RmkKIGy-TnoDyY8069KozUzGo8_GDKS5AoGU2zRYiQdsPfE0qRZlmnbQptWAGWRGw9VC6o4yuOEOChRVGhTg40TGOhKxciYSMHhEdOas2MJvAtwrNNbRETfcqZimYpm2Lwbq95tGB4zcoEGccjgg7MVb-fvqLjloJGViH1TdVRjnU7eMZIAbo5IRVimgQNgVGss06GUJumRM1-f7tZ1hLg4fQjoy9-DV1LoRB5_7WJA1lYoGOQ6COXIa7lwY5shVoIjPA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/client_id_conflict"
+    }
+  }
+}

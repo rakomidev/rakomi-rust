@@ -1,0 +1,28 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "callback/error-login-required",
+  "operation": "validate_callback",
+  "description": "login_required from prompt=none.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "query": {
+      "error": "login_required",
+      "state": "state-1",
+      "iss": "https://issuer.test/t/tn_test"
+    },
+    "expected_state": "state-1"
+  },
+  "expect": {
+    "error": {
+      "code": "oauth/login_required",
+      "error": "login_required"
+    }
+  }
+}

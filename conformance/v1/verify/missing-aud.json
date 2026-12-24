@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/missing-aud",
+  "operation": "verify_access_token",
+  "description": "A token without aud is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.eqS-BOo8s-hQGlNzJ3cpFcZKDX8eKuwuce_xjlXUrlUraJOL9gKinYzgEIsV4F4aJzjmlplJLDPo_S0iQDkQYR-6yFFLS90LSZAJ0g1njts7wtMaeeCuZnKj4yi6qbYi4HcqMCREop9UeS7fFWPCXaW-BYglXii0LMYZXOPcLjZeDXnJg_CnHde4nLrua8t5RAdhtkreRUbRtBVB2xANEWSlhYmjKEEM3jYq36AQIw7HHa-ZSlJ1WwzA12G9WDLFQTS1waT4cAihO2BaI3vasBcCjoNy5VOMvRtnzCFGk2AL8f6NanlMRbnGRxbCi9ha0V8YhucQ--0AEm331YBZhQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_audience"
+    }
+  }
+}

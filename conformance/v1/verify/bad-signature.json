@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/bad-signature",
+  "operation": "verify_access_token",
+  "description": "A token signed by another key with the kid of a JWKS key.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.ibjKRWsnOJglCCrjRcoSlvHyCKa5CymsUm-AEN0kd-1pIev7WXfgrZKOJK2bYOfB5y6h2yOTSTL5OC8amIKY69AUbRlFBjSLGQeissf6WQ2XRynkHMNtcqzN6Ng871vYcOqrq_8M-HRli48FPB37BEuUMWWCmNCtM9UsFAKrPyH02ZCrOarz6_zLGtRJUHPrrjca_cNIAKjoSLxtpDSZiIok61fba3WiLfxGPopIXEVVMw7TWLher3XW-87sNlWhHaImbXdHk6AV3Zu-NLlZeR1wt4kVgBVMCKpI493cOdnomicEeoxT03oCMpu3tRscU_zEIrn8jAdbPZuv8DkKhQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_signature"
+    }
+  }
+}

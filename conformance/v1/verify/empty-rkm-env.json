@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/empty-rkm-env",
+  "operation": "verify_access_token",
+  "description": "An empty rkm_env is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoiIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUifQ.Bpcbn2IZANHYokKVZFtXH6OgxYbbsU_7bfNRXZ_aZUoHouMjcpyGcNjE9rsjOaA97VKyVEYSPdk0MeBVEu90wVO51ewA4jNqFqNYhDFN1pUi4iMVYPn8YkfuFcyL9c1JnYZqPnmTUFoWxX-Dc4iut5tzGB-60pk84nk438rDa6It_3ZwiAvgC8aWb-T0ymaSltWJlcA0RL-gT4lCG2ZjrjX4WTl9YM7tdCc2l5Cms7B61Wh4b5xEeXjhM0g7zPl3IrdbxgfsvfbWv28L14hfDCGvzXsfjLaMXWDfaDb0m9Vj5SbeS4Df9Jt0y0lRWCT91MuJeWA90FqTTRC7-5TdtA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "auth/environment_mismatch"
+    }
+  }
+}

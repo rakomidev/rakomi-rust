@@ -2,11 +2,31 @@
 
 Both crates, `rakomi` and `rakomi-sdk`, share one version.
 
-## Unreleased
+## 0.3.0
 
+The full sign-in flow: `rakomi::Client`.
+
+- `Client::builder(issuer)` with `discover`, `build_authorization_request` (PKCE S256, state, nonce),
+  `validate_callback` (constant-time state, RFC 9207 `iss`, repeated parameters refused), `exchange_code` (ID token
+  verification with the nonce), `refresh_token` (rotation required, one request for concurrent calls with the same
+  token, one immediate retry of a lost answer, `Error::RefreshOutcomeUnknown`), `revoke_token` (RFC 7009),
+  `build_end_session_url` and `verify_access_token` (RS256, PS256 and ES256, by the key's own algorithm).
+- A token answer the client cannot use has its tokens revoked before the error is returned.
+- While the issuer does not answer, access tokens are verified with the keys kept until their `max-age` has passed;
+  threads that waited for a read that failed share its failure.
+- `Error::code()` gives every error a stable code; `Error::oauth()` gives what the server said.
+- `Discovery` gains `jwks_max_age`, `Jwks` gains `revocation_epoch`, and `ProviderMetadata` gains
+  `authorization_response_iss_parameter_supported()`.
+- Breaking: `Discovery` and `Jwks` have a new field each, so a struct literal of them needs it.
+- Breaking: discovery refuses, with the new `Error::ForeignOrigin`, a document whose `jwks_uri` or any `*_endpoint`
+  other than `authorization_endpoint` and `end_session_endpoint` is not on the issuer's origin (scheme, host, port),
+  so a client secret, a code or a token never goes to another host. Providers that publish such endpoints on another
+  host cannot be used with this crate any more.
+- Breaking: a document over 1 MiB is the new `Error::TooLarge` instead of `Error::Http`.
 - Breaking: a key set in which any key carries a private or secret member (`d`, `p`, `q`, `dp`, `dq`, `qi`, `oth` or
   `k`; RFC 7517 section 4, RFC 7518 sections 6.3.2 and 6.4) is refused, the whole set, with the new
   `Error::PrivateKeyMember`. Before, such a set was returned as it was.
+- The tests run the shared conformance vectors of the Rakomi server-side SDKs (`conformance/v1`).
 
 ## 0.2.5
 

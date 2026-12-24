@@ -1,0 +1,14 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/loopback-http-issuer",
+  "operation": "new_client",
+  "description": "http is allowed on localhost.",
+  "config": {
+    "issuer": "http://localhost:3001/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "result": {}
+  }
+}

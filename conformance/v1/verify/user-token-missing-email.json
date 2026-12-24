@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/user-token-missing-email",
+  "operation": "verify_access_token",
+  "description": "A user token that is not a guest (no is_anonymous true) needs email.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJzaWQiOiJzaWQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUifQ.FoDTb-Rfilc-7RooAjil_lmomm5kSQ5ojehJ6JCL4ZhKObjlJ4EcNFfLWUYlyy7D2OIzbUalXsTjItw_fP1ITsMh2f7p1cqUvpEKU7g2EsSWjVwmX6HennfhicpSLqDUt8QN7YSCp22YN1qcEcSmdDdQc5EX-Xig6uJblchc01RmsYef0cgHxKEo6pkg0qGsyCvM5w8os4IelG3IW55lsxTxcbzZ95c0r0ElyWJwb9EbI25axfirbSKOmv8k28rZiZRI4TNRLefeIJpv6iC6q_p82AWmpvN7fK8AKPvEKsEhTFKUC_C1pHT6Ac1Dcj8GcYqPyoOXAJJmM5h6yUrHow",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}

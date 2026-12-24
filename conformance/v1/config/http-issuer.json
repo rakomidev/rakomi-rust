@@ -1,0 +1,16 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/http-issuer",
+  "operation": "new_client",
+  "description": "Plain http outside loopback is refused.",
+  "config": {
+    "issuer": "http://issuer.test/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/invalid_issuer"
+    }
+  }
+}

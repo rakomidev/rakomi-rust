@@ -1,0 +1,16 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/userinfo-issuer",
+  "operation": "new_client",
+  "description": "User information in the issuer is refused.",
+  "config": {
+    "issuer": "https://user@issuer.test/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/invalid_issuer"
+    }
+  }
+}

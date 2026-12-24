@@ -1,0 +1,22 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "revoke/no-revocation-endpoint",
+  "operation": "revoke_token",
+  "description": "No revocation_endpoint: unsupported, nothing sent.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/no-revocation-no-logout.json",
+  "input": {
+    "token": "rt-1"
+  },
+  "expect": {
+    "error": {
+      "code": "config/unsupported_operation"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/typ-jwt",
+  "operation": "verify_access_token",
+  "description": "typ JWT is not an access token.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.alGDhmcGmG3XhYRYtVt51I1i1u39gpC2FV2nOD1KvoQl2gAKqCys_oX3t4gCgjhN6LfGh9-WII1uGSW0z3IaQ0lRuVJmyDL1tdKprfZ9p7_AWddzfV0ezqH0FCCHrRIFGJPLMoiZFiQAMBw3D8FpA7NfnGvXW4S4Nn1LvL19EF5ElXZ7Q2S4PRgR74Ztufhsut2kAx-UgLtKMtSAhiljBwJza8Ip4JT1OL1ee4NwVVx7I0UBPkwjyBlWFa-lNc5oP8N8O9RqsFVVvGp11fgFnVoPpTJLpmDZc6Rb_SCUGZwzWEC1PWxGet1JWYUDnGXYz_-QoNW4Lo9CXcJlobwV1g",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_type"
+    }
+  }
+}

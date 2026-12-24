@@ -1,0 +1,16 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/blank-issuer",
+  "operation": "new_client",
+  "description": "A blank issuer counts as missing.",
+  "config": {
+    "issuer": "   "
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/missing_issuer"
+    }
+  }
+}

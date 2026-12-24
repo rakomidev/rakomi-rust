@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/missing-tenant-id",
+  "operation": "verify_access_token",
+  "description": "tenant_id is required.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsImNsaWVudF9pZCI6ImNsaWVudC0xIiwiZW1haWwiOiJ1c2VyQGV4YW1wbGUudGVzdCIsInNpZCI6InNpZC0xIiwicmttX2VudiI6ImxpdmUiLCJpYXQiOjE3OTg3NjE1NDAsImV4cCI6MTc5ODc2MjQ0MCwianRpIjoiNmYxYzJhM2ItNGQ1ZS00ZjYwLThhN2ItOWMwZDFlMmYzYTRiIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSJ9.dzHE9R-MmKmp5lTJe3lWY2W4bYsB9Szp4IaSuP6pEn13fRhJ5FCgCVfYjV7cKKIF2t90YB-AS15zrsxRW3wxB4RThYMBOisUp4flYONFjs4Yu_-SlVJtDGakOJ6CI5EOMi5YH5Xm3I-e4uFDz_ESiDxJFqW8_GbMQecrK3p8SCJa8VayXFtTgu3mx0y53Jpr21o58YPzM_cukuPjlms62Rvm1FK8S8bkoZtPq7MfXD8_tEZ8nZsY9S-0A9SbdXgGdSO-VnCNUXjoRUlo0Az2nRexCD9ChR-QmnWDz3C3kQOOb50Z9QvE8PWsICueuSWfXkC2RO_i8LyQB0QHg6Q8KA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}

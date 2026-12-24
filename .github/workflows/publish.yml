@@ -187,5 +187,7 @@ jobs:
             echo "release ${TAG} already exists"
             exit 0
           fi
-          gh release create "${TAG}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "${TAG}" \
+          PRERELEASE=()
+          if [[ "${TAG}" == *-* ]]; then PRERELEASE=(--prerelease); fi
+          gh release create "${TAG}" "${PRERELEASE[@]}" --repo "${GITHUB_REPOSITORY}" --verify-tag --title "${TAG}" \
             --notes "Published to crates.io: rakomi and rakomi-sdk ${TAG#v}."

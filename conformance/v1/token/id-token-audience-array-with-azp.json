@@ -1,0 +1,62 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "authorization_code",
+          "code": "code-1",
+          "redirect_uri": "https://app.test/cb",
+          "code_verifier": "verifier-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6WyJjbGllbnQtMSIsIm90aGVyIl0sImV4cCI6MTc5ODc2MTkwMCwiaWF0IjoxNzk4NzYxNjAwLCJub25jZSI6Im5vbmNlLTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0IiwiYXpwIjoiY2xpZW50LTEifQ.kk_0GT5VRrIxCn0AP0DwZsilhvfoTl8Lnn23keb0J1ESszOEn5Vzxd7z6dgS9QkzhJg-g656fKfBANBbIg3SJTufaQXNN6YTY2r1-9ElXdhu-yNkcngdZARo1R5ioZZMcig3A5hfzdlOqVtmYPBkcJ5XwIxuNiEHbSqM-Z75HuSfDMN6XHMLubfRzJ97RYg_K5d090EqB9SwAvDVW25L438L8dJetndea3gr7HLvdMNKOn6RcHYRJZm6Z5b6wJXg7g_jOjawn80IKVtRsJydour2RPknBM0-sDXfR6-9vIlAkjwQMPTcp9vZK49YPZVFv5pSLDj0JDAyh4l2UOdLcw"
+        }
+      }
+    }
+  ],
+  "id": "token/id-token-audience-array-with-azp",
+  "operation": "exchange_code",
+  "description": "An aud array containing the client with azp equal to it verifies.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "code": "code-1",
+    "code_verifier": "verifier-1",
+    "redirect_uri": "https://app.test/cb",
+    "nonce": "nonce-1"
+  },
+  "expect": {
+    "result": {
+      "id_token_claims": {
+        "sub": "user-1",
+        "azp": "client-1"
+      }
+    }
+  }
+}

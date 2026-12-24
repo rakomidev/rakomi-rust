@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/m2m-without-client",
+  "operation": "verify_access_token",
+  "description": "An M2M token must name its client (client_id or azp).",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6ImNsaWVudC0xIiwiYXVkIjoiaHR0cHM6Ly9hcGkuZXhhbXBsZS50ZXN0IiwidGVuYW50X2lkIjoidGVuYW50LTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIiwibTJtIjp0cnVlfQ.iWnREu3qhGNRhpe36pP5bLfZGMtNAHjeln_73i4xQRUasYhTMsINqWR9IpPAIowPjGZnkDhnipPVICmwXnPjGmFRCwyth_dh23aFeZ7KH7hdHXWO9FdAZcI_BhtJfnODL2hzW9wabcJcPk3uWRAAgh_lNBhoq6XhJoBXdtZ5FagxjQFiiijNnAt9N-V9vJBKJCs25iB3lrWmlpo6ku0LSciziRc0UrULqVO98MaxNT7jF6AhkNdjN_66f3kE59Zl2Fp2crgsGkYNgaleSP2_lBAOMus63mo3fCa0dnfd-cBYhnnOg4YSNgyrbaC_VeP_HbhXsA53FkXycULylfm5sQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}

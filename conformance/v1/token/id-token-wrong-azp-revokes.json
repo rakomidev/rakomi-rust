@@ -1,0 +1,115 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "authorization_code",
+          "code": "code-1",
+          "redirect_uri": "https://app.test/cb",
+          "code_verifier": "verifier-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6WyJjbGllbnQtMSIsIm90aGVyIl0sImV4cCI6MTc5ODc2MTkwMCwiaWF0IjoxNzk4NzYxNjAwLCJub25jZSI6Im5vbmNlLTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0IiwiYXpwIjoib3RoZXIifQ.Vl2q0bGxhxuEDk0gI1_PRO3tmqFgk7EZ1snhc0Y8LDMO7yLfw85Y2Xozf7mjVk1z6rRoxnQXc6gkJxbUF18nF475BSsqaE3T4qC_iJjiMTSJ9J2prhBmutABPJhTSJuJiFJ_fTYjMEJyTOVHPZhCTfq6IQy20RZzjPGG37BsRluw9W6011VxoYtoZEVND-w7rilHx1KOnDj4Na3XEYRvoupBJ0tS1g-yLvBmBC6nL_49mR8Yb0eni8DFKnNfF0qFfkcIZnWUJU2g3VK1fhf4U6vp4ZijeauyYHx_ls6LYytk43BlTm-6FqWLnPgYsdyEK78LTb9vo4aLtlzuFHks2Q"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "rt-2",
+          "token_type_hint": "refresh_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "at-1",
+          "token_type_hint": "access_token"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    }
+  ],
+  "id": "token/id-token-wrong-azp-revokes",
+  "operation": "exchange_code",
+  "description": "An azp other than the client is dropped.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "code": "code-1",
+    "code_verifier": "verifier-1",
+    "redirect_uri": "https://app.test/cb",
+    "nonce": "nonce-1"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_audience",
+      "message_excludes": [
+        "s3cr%t /+",
+        "code-1",
+        "verifier-1",
+        "rt-1",
+        "rt-2",
+        "at-1"
+      ]
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/typ-absent",
+  "operation": "verify_access_token",
+  "description": "A token without typ is not an access token.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.cOA_UHE7zq7AFAO2u3b9V_Byz3yuvwJdM_yJJVKOwRM_zQ06yQN7MjB9fohE7bWVe6bHTnw-fZ2nDYMO1BbfpkSBnw_5P0EoCjDGR2koUnOST_Xw2v_sysxEsiP5iVQxZbRHM2HcunMCGwuO9qkXvfjzBuUPbzuCkbxdmKxQ71IYjTPpU1ot2X-khH3Zq72U45W63jVB47XTuFImpWupinbhP2hSXqqaYQE2r4UDFNfE1pBMDO1HPLx7rl4yXx41cpyJsqTULXURATMLtsSlgZz4aTktnFev7CD2wxkxZu-g-eb0a29TZEKh2Z-yzaiPWDedCh2zD1FXXkDtm500dA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_type"
+    }
+  }
+}

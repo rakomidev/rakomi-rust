@@ -1,0 +1,25 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/es256-mode-a",
+  "operation": "verify_access_token",
+  "description": "An ES256 token verifies.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImVjLWVzMjU2IiwidHlwIjoiYXQrand0In0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.bwwX_WkHdSOnup2u0jn085jel0791cIwDGDebha-5U11oTJPm-x9HB5rWsjFrQgHOIOh8bjQ0xQQdtLcxq3fTA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "result": {
+      "claims": {
+        "sub": "user-1",
+        "tenant_id": "tenant-1",
+        "rkm_env": "live",
+        "aud": "https://api.example.test"
+      }
+    }
+  }
+}

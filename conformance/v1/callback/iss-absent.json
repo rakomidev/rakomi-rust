@@ -1,0 +1,26 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "callback/iss-absent",
+  "operation": "validate_callback",
+  "description": "RFC 9207 is advertised, so a callback without iss is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "query": {
+      "code": "code-1",
+      "state": "state-1"
+    },
+    "expected_state": "state-1"
+  },
+  "expect": {
+    "error": {
+      "code": "oauth/issuer_mismatch"
+    }
+  }
+}

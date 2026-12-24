@@ -1,0 +1,16 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "config/fragment-issuer",
+  "operation": "new_client",
+  "description": "A fragment in the issuer is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test#x"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "config/invalid_issuer"
+    }
+  }
+}

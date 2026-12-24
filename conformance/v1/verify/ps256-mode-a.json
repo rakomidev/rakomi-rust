@@ -1,0 +1,25 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/ps256-mode-a",
+  "operation": "verify_access_token",
+  "description": "A PS256 token verifies.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJQUzI1NiIsImtpZCI6InJzYS1wczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.yUC0xv5FbfbzGAXVBEUzoHlfkx6RFasxdHuqFmX2AsOtoqXZ5YXYV94m5cIYlpRrdHs3VSdZsx2Ewk-qSF9PEhdBd0S313glR6oFrPXKDNzvhtlUNIZiRuWd4qH69GoaT5hEB8W0Eos25xHnRWJt8Y9uy0s-bJapu1MXFf8GDNx9NZ9Lo48I6NLy11Tr85zGYwabA3OSjpooZFI1n5qA1s6nOItB8YJ3ak68wCubAUyT2kJDE8L_TBmCJ-W5JYfjFrgdCQA0m9NK32rFxC4iO6DqQiU2oHxZtbCWHqcZtfJzIYiaDV11ayIxJgvDp_dQHW5FnggJJzsCfrILRvL7Og",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "result": {
+      "claims": {
+        "sub": "user-1",
+        "tenant_id": "tenant-1",
+        "rkm_env": "live",
+        "aud": "https://api.example.test"
+      }
+    }
+  }
+}

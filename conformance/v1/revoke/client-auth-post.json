@@ -1,0 +1,46 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/revoke",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "token": "rt-1",
+          "token_type_hint": "refresh_token",
+          "client_id": "client-1",
+          "client_secret": "s3cr%t /+"
+        },
+        "headers_absent": [
+          "authorization"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {}
+      }
+    }
+  ],
+  "id": "revoke/client-auth-post",
+  "operation": "revoke_token",
+  "description": "Revocation with client_secret_post.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_post"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "rt-1"
+  },
+  "expect": {
+    "result": {}
+  }
+}

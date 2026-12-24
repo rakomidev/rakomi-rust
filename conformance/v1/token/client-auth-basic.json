@@ -1,0 +1,68 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "url": "https://issuer.test/t/tn_test/oauth/token",
+        "headers": {
+          "authorization": "Basic Y2xpZW50LTE6czNjciUyNXQrJTJGJTJC",
+          "content-type": "application/x-www-form-urlencoded"
+        },
+        "form": {
+          "grant_type": "authorization_code",
+          "code": "code-1",
+          "redirect_uri": "https://app.test/cb",
+          "code_verifier": "verifier-1"
+        },
+        "form_absent": [
+          "client_secret"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "access_token": "at-1",
+          "token_type": "Bearer",
+          "expires_in": 900,
+          "refresh_token": "rt-2",
+          "scope": "openid profile email",
+          "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6ImNsaWVudC0xIiwiZXhwIjoxNzk4NzYxOTAwLCJpYXQiOjE3OTg3NjE2MDAsIm5vbmNlIjoibm9uY2UtMSIsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QifQ.lP1ajUzAHbdrRgWPxVSOndfY-OnR_ZhqGo1694JTbd5rScoBOAa3GcpgUdIJVC72cA6CBquG9DOY77EeHK-42INchhZETvrfeM3SL38-7UeqnL7ONMhwKZbXca_5q9gkctOqD2VxbkDIVhrY3TyMIpBtQ4K-ed5V3sz-QFvIo4rLfxFACb16iVnq7x8FExWip2TerSCC3mN3bTqawvi-ItHfURgTXb3duaJ_MCVtuj0gy8cKqwsNf4c-ZbeXo_t63XUGZ1rOVcmpD3ogjm0Dz2iEShha8uWR0FXThSdQ7FpiheppF9SYgpismqQyd2q_CHPbs0oxmj2Nregc4WX8Yg"
+        }
+      }
+    }
+  ],
+  "id": "token/client-auth-basic",
+  "operation": "exchange_code",
+  "description": "client_secret_basic: form-encoded parts in Basic, no secret in the body; the ID token is verified.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "client_id": "client-1",
+    "client_secret": "s3cr%t /+",
+    "client_auth_method": "client_secret_basic"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "code": "code-1",
+    "code_verifier": "verifier-1",
+    "redirect_uri": "https://app.test/cb",
+    "nonce": "nonce-1"
+  },
+  "expect": {
+    "result": {
+      "access_token": "at-1",
+      "token_type": "Bearer",
+      "expires_in": 900,
+      "refresh_token": "rt-2",
+      "scope": "openid profile email",
+      "id_token_claims": {
+        "sub": "user-1",
+        "nonce": "nonce-1",
+        "email": "user@example.test"
+      }
+    }
+  }
+}

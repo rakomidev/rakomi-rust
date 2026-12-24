@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/audience-array",
+  "operation": "verify_access_token",
+  "description": "An aud array is refused even when it contains the resource.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6WyJodHRwczovL2FwaS5leGFtcGxlLnRlc3QiXSwidGVuYW50X2lkIjoidGVuYW50LTEiLCJjbGllbnRfaWQiOiJjbGllbnQtMSIsImVtYWlsIjoidXNlckBleGFtcGxlLnRlc3QiLCJzaWQiOiJzaWQtMSIsInJrbV9lbnYiOiJsaXZlIiwiaWF0IjoxNzk4NzYxNTQwLCJleHAiOjE3OTg3NjI0NDAsImp0aSI6IjZmMWMyYTNiLTRkNWUtNGY2MC04YTdiLTljMGQxZTJmM2E0YiIsInNjb3BlIjoib3BlbmlkIHByb2ZpbGUifQ.nZY4dqYOVKiI5OK0z8rLBTrEUT-TU29zLA9wqjsWnhVLplB31vgiXmvTsiA0BPQ0GeEOsb7FHMzD4SfYaqe_v4iqY7Bxql0dxgrMxr_q3VfNFws0RPW5p8oYpp5I8xVORSOzEYJ1jkahHWWjdCf_bPM5evA_-JIo0SrBJl4ueLOEKE8-oUdrnO7qAzf_6bA0ssV9e5l7DES1jYw3k-B7WWY_qRozRvTXKvAcZOFL4cvRzjd7zRhZZVTW4wNuHLerd2n4uCz6IaDj8c6HHzs6lFZm1iQXNI0huBN2drCLWicjVfDuRNASGWjWe8RThMXKlhs__MLLUmKeZVuho5emSA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_audience"
+    }
+  }
+}

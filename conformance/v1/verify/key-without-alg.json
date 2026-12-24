@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/key-without-alg",
+  "operation": "verify_access_token",
+  "description": "A key that names no algorithm is not used.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im5vLWFsZyIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.VyFz6jFLhGavlBaW8mFsGmxcAJPb-UCJUNIe92q18OhZnkEu5LH-DUGQ14mB2aUMDt_SZ7UZq5iHbrPchrAxyleClR1XnMvDdlhD8qFjjPPtb7j2i_1OS3x5miDrUC21AZBZQ8N-By4WTMQY8um3SyaIuqKo3qGcuIrPK9s3I4jqQhm_ZIaOCNZG8luJ-id9aOYtKJxlye-Eq3jBOv9KPBiRQFqM1dbTFTMGKcjH6vQOcwAQGpXER44l8QV4x25Ms6JDcJ-J8eOh-9Tuh4pyx2JvZmmYwe7fkZPy-1tzYJ3Gm7iY5fTcSeO1voDoL6Pq_hwIzoCILcWjPsqR-bXSCA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "jwks/no_matching_key"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/azp-not-string",
+  "operation": "verify_access_token",
+  "description": "An azp that is there is a non-empty string.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIiwiYXpwIjo0Mn0.BIqfXh9NrM9vyiilc078Z1efotFVKdM_b7h4zlbSodrhIdPl6RG4eBUJmpnl_KcZHrnFkBpVYT5m_1TGDrbqYKGf8yq7wCjcvrDkR0WrRpJS4N2ag9XA-NWqdTjmnJkkWCiEPzSkpCMrmCQSSzYuze6La7NeN4w0OkTsdpujfJJFEiFtf12O2nFGjA9iMOiVWrAdUPseCk9aETDxVMpxfY0umf11uTViLu-3Bb8qr2opX121jPKISj_am_iSjyV_piazwP9DRO4MeuIo43JxMdPPOVWHFf1MYV_g4Sj4w1Q5gvgdEbFgAvNxKMZ_5kd78ueILAKmk924ZCQOS4-8CA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}

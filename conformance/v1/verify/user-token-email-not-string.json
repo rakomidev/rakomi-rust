@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/user-token-email-not-string",
+  "operation": "verify_access_token",
+  "description": "The email of a user token that is not a guest is a string.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6NDIsInNpZCI6InNpZC0xIiwicmttX2VudiI6ImxpdmUiLCJpYXQiOjE3OTg3NjE1NDAsImV4cCI6MTc5ODc2MjQ0MCwianRpIjoiNmYxYzJhM2ItNGQ1ZS00ZjYwLThhN2ItOWMwZDFlMmYzYTRiIiwic2NvcGUiOiJvcGVuaWQgcHJvZmlsZSJ9.ajz_tcTRJSCXzNkv0vO5V7XzV2Q847KyOOOH-HZb1ZU7Rqsdjryd93k1El9GwXBDqmM19z33xGYDdJMkmVak9_hJPf5rgfcDb8VH_0F31UDNmXYPLG0lVk1bE17Yb9z9LTgNvLpxk2NxS4j_b9WIhbTIZUWSCOsvs8hEBgMYAtiNPPlgq56bLpJd3ag4Ng1jPZcnVeQeOdaiysqztOMEkivPnFporDgG-uLb-71PGfV5BqVbEx4f2bIv7BpUp5lTHqCEaCPqNZCU5Ua6LMTE6_q9K0Uz2cmK9YuhVLEerJW5YQ8zk3odujpV_a_vssVmIm-hziC2iSCBqIa2Bp80JA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/missing_claims"
+    }
+  }
+}

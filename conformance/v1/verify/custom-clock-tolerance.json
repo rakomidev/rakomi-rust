@@ -1,0 +1,21 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/custom-clock-tolerance",
+  "operation": "verify_access_token",
+  "description": "clock_tolerance 0: a token expired 1 s ago is refused.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test",
+    "clock_tolerance": 0
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MDcwMCwiZXhwIjoxNzk4NzYxNTk5LCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.LTb4-EAPGL8DL1e3MzTgvsvPd4aQW67THRRIu4aUypQ6-p4fC5yNzAUP3ExwWFONQ8pt9Ivho6DPtyxqIvYQCBKHxdMsfyVluMvc5dZjbPw-4uHiP125iWcj1XSqvjVYJQV4_N0e_ZnCdhcpZ4l-nrjUIe7QalN9R_xw_bRERaOrej8imyVVi1lgbstdIHNiLDNvQGyOh0jetVs5jcyHa2YgpRpYfxGepuTQvh3G3lmlZGzT-zaAomfpJOUZaFP-ViTQ5FdvgBIRGDSizngPZtqtPIWCThXXWTGIJdh4OM3OLeKtIPUVny-qeU_SDe4ryhNCILmf020JTW7-cgf-gg",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/expired"
+    }
+  }
+}

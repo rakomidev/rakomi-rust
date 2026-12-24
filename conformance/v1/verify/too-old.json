@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/too-old",
+  "operation": "verify_access_token",
+  "description": "iat more than 3660 s ago.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc1NzkwMCwiZXhwIjoxNzk4NzYyMjAwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.Kbbq5SwREcP6bS_GwD8irrTqexpmeUPDiw46c8TjfAuPN9emYc3QH3LnrF-g0Bz8q3UcaosK5-obQdWqIF1BSz0UIeFc6Dk0bbkH8bXBwN_qmW7ByQNt6lWOVqaS_knUYa2_0TPh-vKjUrhfqHq9kHrcYGWhJMRYeg3ryzIS2REM4NDAv0i6RfA__1idZSXiZNmEF-w4-VWpccPmMkxtPJal0c81lilDkuMo_Z34r0nyIInL0R1B2W09G4o1-Fhx37zVg4WR-1YsKchobWEy7Y54grjzC8Yks4XDq6uD_x1oj7HxSEAq4kGhavMi8UANM_hBQj1opqxaBndsddWHiA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/expired"
+    }
+  }
+}

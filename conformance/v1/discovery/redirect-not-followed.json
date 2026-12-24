@@ -1,0 +1,43 @@
+{
+  "now": 1798761600,
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://issuer.test/.well-known/oauth-authorization-server/t/tn_test"
+      },
+      "response": {
+        "status": 302,
+        "headers": {
+          "location": "https://elsewhere.test/meta"
+        },
+        "body": ""
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://issuer.test/t/tn_test/.well-known/openid-configuration"
+      },
+      "response": {
+        "status": 302,
+        "headers": {
+          "location": "https://elsewhere.test/meta"
+        },
+        "body": ""
+      }
+    }
+  ],
+  "id": "discovery/redirect-not-followed",
+  "operation": "discover",
+  "description": "A redirect is not followed; it counts as a failed fetch.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "input": {},
+  "expect": {
+    "error": {
+      "code": "discovery/failed"
+    }
+  }
+}
