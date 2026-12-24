@@ -58,6 +58,7 @@ threads. Its calls block; in an async program run them on a blocking thread (for
 | `client_auth_method` | `ClientSecretBasic` | Or `ClientSecretPost`. Both need a secret. |
 | `timeout` | 10 s | The time one token or revocation request, one discovery or one later read of the keys may take in all. A refresh request takes at most 6 seconds. |
 | `transport` | built-in | Your own `Transport`. It must verify TLS certificates, must not follow redirects (a followed one would send the code, the verifier or a token to another host), must not send a request again on its own, and must keep to `Request::timeout`. When a request was certainly not sent, its error is `rakomi::NotSent`: a refresh is then `oauth/network_error` and its token is still good. |
+| `extra_root_certificates` | none | Certificate authorities to trust besides Mozilla's roots, as PEM: for an issuer behind a private authority, such as a company's own. It never replaces the built-in roots or relaxes verification; `build` refuses anything that is not a readable certificate. |
 | `clock` | `SystemTime::now` | The source of the current time. |
 | `clock_tolerance` | 30 s | The clock skew accepted on `exp`, `nbf` and `iat`, at most 120 seconds. |
 
@@ -192,7 +193,8 @@ is a JSON object is checked, and the first failed check below stops discovery wi
 
 Requests follow no redirects.
 
-Requests use `ureq` with `rustls` and the Mozilla root certificates.
+Requests use `ureq` with `rustls` and the Mozilla root certificates; a `Client` can trust more authorities with
+`extra_root_certificates`. The certificate store of the operating system and `SSL_CERT_FILE` are not read.
 
 ## Status
 

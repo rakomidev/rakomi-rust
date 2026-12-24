@@ -17,6 +17,8 @@ The full sign-in flow: `rakomi::Client`.
 - A refresh request that was never sent (the issuer's name not found, connection refused or timed out, TLS handshake
   failed) is `oauth/network_error` and its refresh token is still good; a transport of your own says so with the
   error `NotSent`.
+- `ClientBuilder::extra_root_certificates` adds certificate authorities (PEM) to the built-in Mozilla roots, for an
+  issuer behind a private authority.
 - `Error::code()` gives every error a stable code; `Error::oauth()` gives what the server said.
 - `Discovery` gains `jwks_max_age`, `Jwks` gains `revocation_epoch`, and `ProviderMetadata` gains
   `authorization_response_iss_parameter_supported()`.

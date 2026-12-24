@@ -11,6 +11,7 @@ use base64::Engine;
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::{Map, Value};
 use subtle::ConstantTimeEq;
+use ureq::tls::RootCerts;
 
 use crate::jwt::{self, malformed, token_error, VerifyingKey};
 use crate::transport::{Http, Response, Transport};
@@ -303,6 +304,7 @@ pub struct ClientBuilder {
     client_secret: Option<String>,
     client_auth_method: Option<ClientAuthMethod>,
     transport: Option<Arc<dyn Transport>>,
+    extra_roots: Vec<Vec<u8>>,
     timeout: Duration,
     clock: Option<Clock>,
     clock_tolerance: Duration,
@@ -345,6 +347,17 @@ impl ClientBuilder {
     #[must_use]
     pub fn transport(mut self, transport: impl Transport + 'static) -> Self {
         self.transport = Some(Arc::new(transport));
+        self
+    }
+
+    /// Certificate authorities the built-in transport trusts besides Mozilla's roots, as PEM (one or more
+    /// certificates): for an issuer behind a private authority, such as a company's own. It adds to the roots at every
+    /// call and never replaces them; certificates and host names are verified as before. [`ClientBuilder::build`]
+    /// refuses anything that is not a readable certificate, and the use with a [`ClientBuilder::transport`] of your
+    /// own, which decides itself what it trusts.
+    #[must_use]
+    pub fn extra_root_certificates(mut self, pem: impl Into<Vec<u8>>) -> Self {
+        self.extra_roots.push(pem.into());
         self
     }
 
@@ -391,8 +404,20 @@ impl ClientBuilder {
             return Err(invalid_option("timeout must be longer than zero"));
         }
         let http = match self.transport {
+            Some(_) if !self.extra_roots.is_empty() => {
+                return Err(invalid_option(
+                    "extra_root_certificates has no effect on a transport of your own",
+                ))
+            }
             Some(transport) => Http::Custom(transport),
-            None => Http::BuiltIn(crate::agent(crate::is_loopback(host))),
+            None => {
+                let roots = if self.extra_roots.is_empty() {
+                    RootCerts::WebPki
+                } else {
+                    crate::roots::with_extra(&self.extra_roots).map_err(invalid_option)?
+                };
+                Http::BuiltIn(crate::agent(crate::is_loopback(host), roots))
+            }
         };
         Ok(Client {
             issuer: self.issuer,
@@ -591,6 +616,7 @@ impl Client {
             client_secret: None,
             client_auth_method: None,
             transport: None,
+            extra_roots: Vec::new(),
             timeout: DEFAULT_TIMEOUT,
             clock: None,
             clock_tolerance: DEFAULT_CLOCK_TOLERANCE,
