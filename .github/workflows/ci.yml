@@ -43,3 +43,20 @@ jobs:
 
       - name: Package dry run
         run: cargo publish --dry-run --locked --workspace
+
+  # The oldest Rust the crates declare (`rust-version` in Cargo.toml) builds them and passes their tests.
+  minimum-rust-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+
+      - name: Test with the declared minimum
+        run: |
+          set -euo pipefail
+          version="$(cargo metadata --no-deps --format-version 1 | jq -er '[.packages[].rust_version] | unique | if length == 1 then .[0] else error("the crates declare different versions") end')"
+          echo "rust-version ${version}"
+          rustup toolchain install "${version}" --profile minimal
+          cargo "+${version}" test --workspace --locked
