@@ -1293,7 +1293,8 @@ fn a_server_that_never_answers_ends_with_the_timeout() {
 
 /// How a form posted by the built-in transport to `url` ends when no answer arrives.
 fn post(url: &str, timeout: Duration) -> Result<(), NotSent> {
-    let http = Http::BuiltIn(crate::agent(url.starts_with("http://127.0.0.1")));
+    let loopback = url.starts_with("http://127.0.0.1");
+    let http = Http::BuiltIn(crate::agent(loopback, RootCerts::WebPki));
     let answer = http.post(url, &[], "refresh_token=rt-1", timeout)?;
     assert!(answer.is_none());
     Ok(())
@@ -1337,4 +1338,167 @@ fn a_revocation_accepts_an_empty_answer() {
         .revoke_token("t-1", TokenTypeHint::AccessToken)
         .unwrap();
     assert!(posts(&requests)[0].ends_with("\r\n\r\ntoken=t-1&token_type_hint=access_token"));
+}
+
+// ── certificate authorities ─────────────────────────────────────────────────────────────────────────────────────────
+
+/// Certificates that live for a century, signed with test keys of the vectors (`conformance/v1/keys.json`): `ca` with
+/// `rsa-rs256`, `localhost` (signed by `ca`) with `rsa-ps256`, `other-ca` with `other-rsa`.
+fn certificate(name: &str) -> String {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/certificates/");
+    std::fs::read_to_string(format!("{path}{name}.pem")).unwrap()
+}
+
+/// A private key of the vectors as an RSAPrivateKey (RFC 8017, appendix A.1.2) in DER.
+fn rsa_private_key(id: &str) -> Vec<u8> {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    fn tlv(tag: u8, value: &[u8]) -> Vec<u8> {
+        let length = u16::try_from(value.len()).unwrap().to_be_bytes();
+        [&[tag, 0x82], &length[..], value].concat()
+    }
+    let jwk = &vector("keys.json")["keys"][id]["private"];
+    let mut sequence = vec![2, 1, 0]; // version 0
+    for name in ["n", "e", "d", "p", "q", "dp", "dq", "qi"] {
+        let number = URL_SAFE_NO_PAD.decode(jwk[name].as_str().unwrap()).unwrap();
+        // A leading zero keeps the number positive.
+        let zero: &[u8] = if number[0] < 0x80 { &[] } else { &[0] };
+        let number = [zero, &number].concat();
+        sequence.extend(match u8::try_from(number.len()) {
+            Ok(length @ 0..=0x7f) => [&[2, length], &number[..]].concat(),
+            Ok(length) => [&[2, 0x81, length], &number[..]].concat(),
+            Err(_) => tlv(2, &number),
+        });
+    }
+    tlv(0x30, &sequence)
+}
+
+/// An issuer over TLS on 127.0.0.1 that serves its discovery document and key set. Returns its port.
+fn tls_issuer() -> u16 {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let key = rustls::pki_types::PrivatePkcs1KeyDer::from(rsa_private_key("rsa-ps256")).into();
+    let pem = certificate("localhost");
+    let leaf = ureq::tls::Certificate::from_pem(pem.as_bytes()).unwrap();
+    let leaf = rustls::pki_types::CertificateDer::from(leaf.der().to_vec());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![leaf], key)
+        .unwrap();
+    let config = Arc::new(config);
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let connection = rustls::ServerConnection::new(Arc::clone(&config)).unwrap();
+            let mut stream = rustls::StreamOwned::new(connection, stream.unwrap());
+            let mut request = [0u8; 4096];
+            let Ok(n) = stream.read(&mut request) else {
+                continue; // the client refused the certificate
+            };
+            let request = String::from_utf8_lossy(&request[..n]).into_owned();
+            let host = request
+                .lines()
+                .find_map(|line| {
+                    line.to_ascii_lowercase()
+                        .strip_prefix("host: ")
+                        .map(str::to_owned)
+                })
+                .unwrap();
+            let base = format!("https://{host}");
+            let body = if request.starts_with("GET /jwks") {
+                json!({"keys": [{"kty": "RSA"}]})
+            } else {
+                json!({
+                    "issuer": base,
+                    "authorization_endpoint": format!("{base}/authorize"),
+                    "token_endpoint": format!("{base}/token"),
+                    "jwks_uri": format!("{base}/jwks"),
+                    "response_types_supported": ["code"],
+                })
+            };
+            let _ = stream.write_all(&http_answer("200 OK", "", body.to_string().as_bytes()));
+            stream.conn.send_close_notify();
+            let _ = stream.flush();
+        }
+    });
+    port
+}
+
+#[test]
+fn a_private_authority_is_trusted_only_when_it_is_added_and_only_for_its_names() {
+    let (ca, other) = (certificate("ca"), certificate("other-ca"));
+    let port = tls_issuer();
+    let discover = |host: &str, pem: &[&str]| {
+        let builder = Client::builder(format!("https://{host}:{port}"));
+        let builder = pem
+            .iter()
+            .fold(builder, |b, pem| b.extra_root_certificates(*pem));
+        builder.build().unwrap().discover().map(|_| ())
+    };
+    assert_eq!(code(discover("localhost", &[])), "discovery/failed");
+    assert_eq!(code(discover("localhost", &[&other])), "discovery/failed");
+    discover("localhost", &[&ca]).unwrap();
+    // Every call adds, and one PEM may hold several certificates.
+    discover("localhost", &[&ca, &other]).unwrap();
+    discover("localhost", &[&format!("{other}{}", ca)]).unwrap();
+    // The certificate names localhost, not the address.
+    assert_eq!(code(discover("127.0.0.1", &[&ca])), "discovery/failed");
+}
+
+#[test]
+fn extra_roots_keep_the_built_in_ones_and_every_other_setting() {
+    let RootCerts::Specific(roots) = crate::roots::with_extra(&[certificate("ca").into()]).unwrap()
+    else {
+        panic!("not a list of certificates");
+    };
+    let mozilla = webpki_root_certs::TLS_SERVER_ROOT_CERTS;
+    assert!(mozilla.len() > 100);
+    assert_eq!(roots.len(), mozilla.len() + 1);
+    for root in mozilla {
+        assert!(roots.iter().any(|r| r.der() == &root[..]));
+    }
+    let before = crate::agent(false, RootCerts::WebPki);
+    let after = crate::agent(false, RootCerts::Specific(roots));
+    for agent in [&before, &after] {
+        assert!(agent.config().https_only());
+        assert_eq!(agent.config().max_redirects(), 0);
+        assert!(!agent.config().tls_config().disable_verification());
+    }
+    assert_eq!(
+        format!("{:?}", before.config().proxy()),
+        format!("{:?}", after.config().proxy())
+    );
+}
+
+#[test]
+fn extra_roots_that_are_no_certificates_are_refused_at_build() {
+    let good = certificate("ca");
+    let key = good.replace("CERTIFICATE", "PRIVATE KEY");
+    let broken = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
+    let cut = good.replace("-----END CERTIFICATE-----", "");
+    let build = |pem: &str| {
+        Client::builder(ISSUER)
+            .extra_root_certificates(pem)
+            .build()
+            .map(|_| ())
+    };
+    build(&good).unwrap();
+    for pem in [
+        "",
+        "no certificate",
+        broken,
+        &cut,
+        &key,
+        &format!("{good}{key}"),
+        &format!("{good}{broken}"),
+    ] {
+        let error = build(pem).unwrap_err();
+        assert_eq!(error.code(), "config/invalid_option", "{pem}");
+        assert!(!error.to_string().contains("AAAA"), "{error}");
+    }
+    let own = Client::builder(ISSUER)
+        .extra_root_certificates(good)
+        .transport(Server::new());
+    assert_eq!(code(own.build().map(|_| ())), "config/invalid_option");
 }

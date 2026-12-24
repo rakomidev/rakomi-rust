@@ -57,6 +57,7 @@
 mod client;
 mod jwt;
 mod redirect_uri;
+mod roots;
 mod transport;
 
 use std::fmt;
@@ -64,6 +65,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use ureq::tls::{RootCerts, TlsConfig};
 
 pub use client::{
     AccessTokenChecks, AuthorizationParams, AuthorizationRequest, Client, ClientAuthMethod,
@@ -492,15 +494,16 @@ pub fn discover_with_timeout(issuer: &str, timeout: Duration) -> Result<Discover
     let deadline = now
         .checked_add(timeout)
         .unwrap_or_else(|| now + Duration::from_secs(365 * 24 * 60 * 60));
-    let agent = agent(is_loopback(issuer_host));
+    let agent = agent(is_loopback(issuer_host), RootCerts::WebPki);
     discover_using(issuer, deadline, |url, left| fetch(&agent, url, left))
 }
 
 /// The built-in HTTP client: TLS certificates verified, no redirect followed, plain `http` only for a
 /// loopback issuer. No connection is kept: a request on one the server has just closed would end
 /// without an answer.
-fn agent(loopback_issuer: bool) -> ureq::Agent {
+fn agent(loopback_issuer: bool, roots: RootCerts) -> ureq::Agent {
     ureq::Agent::config_builder()
+        .tls_config(TlsConfig::builder().root_certs(roots).build())
         .https_only(!loopback_issuer)
         .max_redirects(0)
         .max_idle_connections(0)
