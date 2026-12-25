@@ -358,7 +358,7 @@ fn a_refresh_that_was_not_sent_keeps_its_token_unless_the_one_before_was_lost() 
 }
 
 #[test]
-fn the_retry_deadline_does_not_follow_the_system_time() {
+fn the_retry_deadline_counts_the_larger_of_the_two_clocks() {
     // The answer is lost after 9 seconds of the monotonic clock, while a clock of the caller stands still.
     let server = Server::new();
     let (client, offset) = with_offset(server.client());
@@ -372,6 +372,14 @@ fn the_retry_deadline_does_not_follow_the_system_time() {
         "auth/refresh_outcome_unknown"
     );
     assert_eq!(server.count(TOKEN_URL), 1);
+
+    // Without a clock of the caller the system time counts: it shows the time the monotonic clock slept through, and
+    // one that was set back changes nothing.
+    let mut client = Server::new().client();
+    client.clock = None;
+    let started = (Instant::now(), client.now());
+    assert!(client.seconds_since((started.0, started.1 - 100.0)) >= 100.0);
+    assert!((0.0..8.0).contains(&client.seconds_since((started.0, started.1 + 60.0))));
 
     // A caller's clock that shows more than 8 seconds counts too.
     let server = Server::new();
