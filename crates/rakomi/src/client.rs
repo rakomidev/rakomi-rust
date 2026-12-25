@@ -1354,16 +1354,14 @@ impl Client {
         self.token_answer(&response, None, true)
     }
 
-    /// Seconds since `started` by the monotonic clock, which a change of the system time does not move, or by the
-    /// caller's own clock when that shows more.
+    /// Seconds since `started`: the larger of the monotonic clock's and the system (or the caller's) clock's answer.
+    /// The first can stop while the machine sleeps, the second can be set back; either alone could allow a retry the
+    /// server treats as reuse.
     fn seconds_since(&self, started: (Instant, f64)) -> f64 {
-        let elapsed = (self.monotonic)()
+        (self.monotonic)()
             .saturating_duration_since(started.0)
-            .as_secs_f64();
-        match self.clock {
-            Some(_) => elapsed.max(self.now() - started.1),
-            None => elapsed,
-        }
+            .as_secs_f64()
+            .max(self.now() - started.1)
     }
 
     fn token_answer(
