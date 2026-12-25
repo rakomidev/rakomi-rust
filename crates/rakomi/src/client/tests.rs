@@ -251,6 +251,54 @@ fn concurrent_refreshes_of_one_token_send_one_request() {
 }
 
 #[test]
+fn concurrent_refreshes_of_one_token_with_different_scopes_send_one_request() {
+    let server = Server::new();
+    server.serve(TOKEN_URL, |_| {
+        thread::sleep(Duration::from_millis(300));
+        Some(answer(200, token_body("rt-2").to_string()))
+    });
+    let client = server.client();
+    client.discover().unwrap();
+    thread::scope(|scope| {
+        let client = &client;
+        let threads = [None, Some("openid"), Some("openid email")]
+            .map(|asked| scope.spawn(move || client.refresh_token("rt-1", asked)));
+        for thread in threads {
+            let tokens = thread.join().unwrap().unwrap();
+            assert_eq!(tokens.refresh_token.as_deref(), Some("rt-2"));
+        }
+    });
+    assert_eq!(server.count(TOKEN_URL), 1);
+}
+
+#[test]
+fn two_clients_never_share_the_refresh_of_one_token() {
+    let server = Server::new();
+    server.serve(TOKEN_URL, |form| {
+        thread::sleep(Duration::from_millis(300));
+        let next = format!("for-{}", form["client_id"]);
+        Some(answer(200, token_body(&next).to_string()))
+    });
+    let clients = ["client-a", "client-b"].map(|id| {
+        let client = Client::builder(ISSUER)
+            .client_id(id)
+            .transport(server.clone())
+            .build()
+            .unwrap();
+        client.discover().unwrap();
+        client
+    });
+    thread::scope(|scope| {
+        let threads = clients
+            .each_ref()
+            .map(|client| scope.spawn(move || client.refresh_token("rt-1", None)));
+        let next = threads.map(|t| t.join().unwrap().unwrap().refresh_token.unwrap());
+        assert_eq!(next, ["for-client-a", "for-client-b"]);
+    });
+    assert_eq!(server.count(TOKEN_URL), 2);
+}
+
+#[test]
 fn concurrent_refreshes_share_the_error() {
     let server = Server::new();
     server.serve(TOKEN_URL, |_| {

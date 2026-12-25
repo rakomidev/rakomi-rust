@@ -91,7 +91,8 @@ save(tokens.refresh_token.as_deref()); // first; then use tokens.access_token
 Rakomi rotates the refresh token on every use. **Store the new refresh token before you use the new access
 token**; the old one is spent.
 
-- Concurrent calls with the same token and scope on one client send one request and all get its result.
+- Concurrent calls with the same token on one client send one request and all get its result, also when their scopes
+  differ: the first one's scope is asked for.
 - When the answer is lost (no response, or a 5xx other than 503 and 521 to 523, arriving within 8 seconds), the
   request is sent once more at once; the server hands a rotation whose answer was lost to an identical retry. If
   that retry does not settle it, the error is `Error::RefreshOutcomeUnknown`: end the session and sign the user in
