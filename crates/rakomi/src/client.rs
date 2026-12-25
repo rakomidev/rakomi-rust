@@ -489,7 +489,8 @@ pub struct Client {
     discovery_read: Mutex<()>,
     keys: Mutex<Kept<KeySet>>,
     keys_read: Mutex<()>,
-    flights: Mutex<HashMap<FlightKey, Arc<Flight>>>,
+    /// By refresh token alone: a token is good for one request, whatever scope that request asks for.
+    flights: Mutex<HashMap<String, Arc<Flight>>>,
 }
 
 /// A document of the issuer and the last failure to read it.
@@ -553,8 +554,6 @@ struct VerifyingKeyOf<'a> {
     alg: &'a str,
 }
 
-type FlightKey = (String, Option<String>);
-
 /// One refresh in progress, shared by the threads that ask to refresh the same token at the same time.
 #[derive(Default)]
 struct Flight {
@@ -584,13 +583,13 @@ impl Flight {
 /// wait then get an unknown outcome.
 struct FlightEnd<'a> {
     client: &'a Client,
-    key: &'a FlightKey,
+    refresh_token: &'a str,
     flight: &'a Flight,
 }
 
 impl Drop for FlightEnd<'_> {
     fn drop(&mut self) {
-        lock(&self.client.flights).remove(self.key);
+        lock(&self.client.flights).remove(self.refresh_token);
         lock(&self.flight.outcome).get_or_insert(Err(Error::RefreshOutcomeUnknown));
         self.flight.done.notify_all();
     }
@@ -772,11 +771,12 @@ impl Client {
     /// Refreshes tokens. Rakomi rotates the refresh token on every use: store the new refresh token BEFORE you use
     /// the new access token.
     ///
-    /// Concurrent calls with the same token and scope share one request. When the answer is lost (none arrived, or a
-    /// 5xx other than 503 and 521 to 523) within 8 seconds, the request is sent once more at once; when that does not
-    /// settle it, the error is [`Error::RefreshOutcomeUnknown`]: end the session and never present that refresh token
-    /// again. `oauth/network_error` and every `discovery/` error mean that nothing was sent: the refresh token is still
-    /// good, try again later.
+    /// Concurrent calls of one client with the same token share one request, also when their scopes differ: the first
+    /// one's scope is asked for. When the answer is lost (none arrived, or a 5xx other than 503 and 521 to 523) within
+    /// 8 seconds, the request is sent once more at once; when that does not settle it, the error is
+    /// [`Error::RefreshOutcomeUnknown`]: end the session and never present that refresh token again.
+    /// `oauth/network_error` and every `discovery/` error mean that nothing was sent: the refresh token is still good,
+    /// try again later.
     pub fn refresh_token(
         &self,
         refresh_token: &str,
@@ -787,20 +787,19 @@ impl Client {
         if let Some(scope) = scope {
             text(scope, "scope")?;
         }
-        let key = (refresh_token.to_owned(), scope.map(str::to_owned));
         let flight = {
             let mut flights = lock(&self.flights);
-            if let Some(flight) = flights.get(&key).cloned() {
+            if let Some(flight) = flights.get(refresh_token).cloned() {
                 drop(flights);
                 return flight.wait();
             }
             let flight = Arc::new(Flight::default());
-            flights.insert(key.clone(), Arc::clone(&flight));
+            flights.insert(refresh_token.to_owned(), Arc::clone(&flight));
             flight
         };
         let end = FlightEnd {
             client: self,
-            key: &key,
+            refresh_token,
             flight: &flight,
         };
         let outcome = self.refresh_once(refresh_token, scope);
