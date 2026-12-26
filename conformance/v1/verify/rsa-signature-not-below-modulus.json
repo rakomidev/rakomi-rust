@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/rsa-signature-not-below-modulus",
+  "operation": "verify_access_token",
+  "description": "An RSA signature with the modulus added is out of range (RFC 8017 §5.2.2, step 1); some platforms accept it.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjAwMDAiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.pwfVGrMQ1bBcz0Lj9mIdPVAyjsML7ezJWyP0aNQCB3S1VOuwqNGA3b-_cyUCuPUv4YYoy1c_lmPD0ctgvCDlvGUD1LFyCLNXAYiW4ltTLisNois-8XMWjOWiZTVBgsGIXpC7I0pBMGYvHX2GNFrWdyftOQLeC3-8kxTOxqJKlPaMkZcgMp9G5Jr5gNrQnn7GE_GG_-jMxRkFhdwU9EJ3gZ9A0XEZkYNcOc4Yi-wPYRrjNZYZ6TAkLcfuzPBoDacW9Q_xQG3v63ONxmVTFi0hvZSbpzAYXGac8Y2jcRKQq73lvK_hWPyuPefwMdBjN9vk7_ORhAaVbfuY4Zjg060Jmw",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/invalid_signature"
+    }
+  }
+}
