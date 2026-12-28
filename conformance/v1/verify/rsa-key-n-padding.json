@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/rsa-key-n-padding",
+  "operation": "verify_access_token",
+  "description": "An RSA key whose n ends with padding: the key is not used.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/malformed-key-members.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im4tcGFkZGluZyIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.fhP-h7xkzSwXSl6oiFPCK_iGF-PnhixHkOGCRPMqDQxpMJxFoCLDJVUcQKuPdWOwQnCzVatmIoI0ng_XzF4Hgv3Pd0XE8H215HP_nkvaI6DS5eLCvuUcbXwAfqH1UJNKl0kdYzUqirENrdDJ-KgZ9LmIB2iP-KoGwyT3gy57XTiyACxoZNyDasEK1NxREmEkxgAucvI_Fq7l8dKi7TL1BcNBqA49RQyEio5Rbp_SwVWHt8ivgXbwNkTFM-oESUJL4U14Em2gM9sW1wjD1e55DD2ttZEyry8Hzp74hrIcss8Q_420lMCsbDBe2nwWCG1YAO2CZp34C85WSFqEoMprhg",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "jwks/no_matching_key"
+    }
+  }
+}

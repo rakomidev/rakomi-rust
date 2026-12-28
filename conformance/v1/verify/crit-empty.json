@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/crit-empty",
+  "operation": "verify_access_token",
+  "description": "An empty crit is invalid (RFC 7515 §4.1.11) and refused too.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCIsImNyaXQiOltdfQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.B-ubH-E7-DHTCTVfD9eZfqN6Whc8D6y_lMh0Tniu0GHW5us-8xywepmdrrqqFTj-R3XQr2r_DRMSjkCiOxbW2eJ8WFbqY-h9PglA0DWNoijT8pIpMGANGbJTMZl_mT0_CKx43a9BbI4oO1M1D3VHbIb4jIywM0BdEZs1UgilIdPUZ1Xylw-N1cl6sCKyoJT40OiQ71nlp8kW_XspugcNTs6ZGtOvE3b3wel9QwXiFHK_JmPxmQeXLuTNHzGTVPszeVIAOEhzCUK7qDaIAiv0WcaSm_RPuCFzcOZSbdgApp1XwgDheblsYlOexdj88Ftd6Vk1qo-sFACMK0j30v_vMA",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/malformed"
+    }
+  }
+}

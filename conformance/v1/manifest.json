@@ -1,6 +1,5 @@
 {
   "version": "1",
-  "generated_from": "816e370c69a05dbdb5b1622cbd95295d0a5e4013",
   "files": [
     "authorize/bare-scheme-redirect.json",
     "authorize/custom-scope.json",
@@ -153,8 +152,13 @@
     "verify/client-pin-mismatch.json",
     "verify/client-pin-without-client.json",
     "verify/client-pin.json",
+    "verify/crit-empty.json",
+    "verify/crit-header.json",
     "verify/custom-clock-tolerance.json",
     "verify/dpop-bound.json",
+    "verify/ec-key-x-newline.json",
+    "verify/ec-key-x-other-character.json",
+    "verify/ec-key-x-padding.json",
     "verify/embedded-jwk-ignored.json",
     "verify/empty-client-id.json",
     "verify/empty-rkm-env.json",
@@ -179,6 +183,7 @@
     "verify/missing-iat.json",
     "verify/missing-iss.json",
     "verify/missing-jti.json",
+    "verify/missing-kid-single-key.json",
     "verify/missing-kid.json",
     "verify/missing-rkm-env.json",
     "verify/missing-sub.json",
@@ -194,6 +199,9 @@
     "verify/revoked-by-epoch.json",
     "verify/rs256-header-on-ec-key.json",
     "verify/rs256-mode-a.json",
+    "verify/rsa-key-n-newline.json",
+    "verify/rsa-key-n-other-character.json",
+    "verify/rsa-key-n-padding.json",
     "verify/rsa-signature-not-below-modulus.json",
     "verify/tampered-payload.json",
     "verify/tenant-pin-mode-a-mismatch.json",
@@ -217,10 +225,12 @@
   "fixtures": [
     "discovery/fixtures/endpoints-with-query.json",
     "discovery/fixtures/full.json",
+    "discovery/fixtures/malformed-key-members.json",
     "discovery/fixtures/no-iss-parameter.json",
     "discovery/fixtures/no-revocation-no-logout.json",
     "discovery/fixtures/revocation-epoch-future.json",
-    "discovery/fixtures/revocation-epoch-past.json"
+    "discovery/fixtures/revocation-epoch-past.json",
+    "discovery/fixtures/single-key.json"
   ],
   "data": [
     "keys.json",
