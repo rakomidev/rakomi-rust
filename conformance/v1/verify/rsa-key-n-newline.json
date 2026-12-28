@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/rsa-key-n-newline",
+  "operation": "verify_access_token",
+  "description": "An RSA key whose n ends with a line feed: the key is not used.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/malformed-key-members.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im4tbmV3bGluZSIsInR5cCI6ImF0K2p3dCJ9.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.n3kNfJNz6ZGJD5GZItcX3_6eVjO3juFTUAmLYVEKmEkNBc3nHf6cz2IdBRbdIMO-HjsVsxrcYEsEaIVZBt9KjnOzBe9yGLTejdSNmLRE5zd3bCu-rWMJLPa5j7E0iPAvjfEP648ICppaMtSDouU90tTgYyrekxGPEVyj21PnKsdqK0kIOpDQ6neQhUud2KiaV03ycXj1_KaqPnHL0-tR0cbhh_W3lHfS4NVWAFjHUAR8IyLGZMyOqDhVGUyn4GtlMvPXX9GG7MW46iqWxs_7cPOHOFkYuD5keBGwUd9kPbBZAC-uTpkjlhxzNY1KwuvkGRM79Z5QValoqDEC8fiQjQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "jwks/no_matching_key"
+    }
+  }
+}

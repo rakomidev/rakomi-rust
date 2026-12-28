@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/rsa-key-n-other-character",
+  "operation": "verify_access_token",
+  "description": "An RSA key whose n ends with characters outside base64url: the key is not used.",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/malformed-key-members.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im4tb3RoZXItY2hhcmFjdGVyIiwidHlwIjoiYXQrand0In0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.Thb10PIqvlJmde6hlVE4WJPTXhDzVVIJgArrljr5EaXwZH_s_OboJKJUiFtYSP3M_wPYie1bxeMpX6Xgu-GKm88eXCch5cDao0KdKYI-QGKH504XX5kv-wXzVBw3IiLcZ9aHrSt0uV-0vn_V-_9_enhbnQif82SL1u_DPYJ8gB86RXwDmyRClQU40zQ3u9xBEeiE09aM9nr0sOdhyDEQ2sA7v80Kcx5zdutBCc2Dw8knyPDJHy3vlHIL2Fh3r1nzC8TJen-jKfjp-B26eAuX3flPqkCQ3VAIVn2-wojhNtWlpX43hcDyfjJc11YtgGTKb3E2lRfkqgxQ6ii9ewnIqw",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "jwks/no_matching_key"
+    }
+  }
+}

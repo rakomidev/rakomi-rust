@@ -1,0 +1,20 @@
+{
+  "now": 1798761600,
+  "exchanges": [],
+  "id": "verify/crit-header",
+  "operation": "verify_access_token",
+  "description": "A header with crit names an extension the SDK does not know: refused (RFC 7515 §4.1.11).",
+  "config": {
+    "issuer": "https://issuer.test/t/tn_test"
+  },
+  "discovery": "discovery/fixtures/full.json",
+  "input": {
+    "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6InJzYS1yczI1NiIsInR5cCI6ImF0K2p3dCIsImNyaXQiOlsieC11bmtub3duIl0sIngtdW5rbm93biI6dHJ1ZX0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0L3QvdG5fdGVzdCIsInN1YiI6InVzZXItMSIsImF1ZCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUudGVzdCIsInRlbmFudF9pZCI6InRlbmFudC0xIiwiY2xpZW50X2lkIjoiY2xpZW50LTEiLCJlbWFpbCI6InVzZXJAZXhhbXBsZS50ZXN0Iiwic2lkIjoic2lkLTEiLCJya21fZW52IjoibGl2ZSIsImlhdCI6MTc5ODc2MTU0MCwiZXhwIjoxNzk4NzYyNDQwLCJqdGkiOiI2ZjFjMmEzYi00ZDVlLTRmNjAtOGE3Yi05YzBkMWUyZjNhNGIiLCJzY29wZSI6Im9wZW5pZCBwcm9maWxlIn0.HySDpnR02VxebbKB7i9Mti5l8VlN4zIVy7Lb539Q6w7XT7-5uuGR2yp7ooenyYWf1mIUHlb2n_waQncQRHEHiPMlN2MAHIpx5V4CpzfvINRJ0hYKOeWCwGoeMu_gUOpOeOlRkTrlKTtKGTktDgF7goKGxNIn2ahviHeWXkMqQxVXdru_sXIx1duSGTX2_pssIVYR022M8d3wGqxCFTPu61Lvgk_0ZbtVwLEi6usF7p0gZhO9i3IfoJpXveRcEQGHPUjYXi8lQUmkgIViS9aPlvjXDuvemAMJ78oNV7k6oe10AdkF3KoOSyBcNWDzvP721jleIzXKYtPUsyWzlvhuBQ",
+    "audience": "https://api.example.test"
+  },
+  "expect": {
+    "error": {
+      "code": "token/malformed"
+    }
+  }
+}

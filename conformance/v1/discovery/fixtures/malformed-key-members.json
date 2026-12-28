@@ -1,0 +1,126 @@
+{
+  "description": "The RS256 key is good; every other key is a good one with one member that is not unpadded base64url.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://issuer.test/.well-known/oauth-authorization-server/t/tn_test"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "issuer": "https://issuer.test/t/tn_test",
+          "authorization_endpoint": "https://issuer.test/t/tn_test/oauth/authorize",
+          "token_endpoint": "https://issuer.test/t/tn_test/oauth/token",
+          "revocation_endpoint": "https://issuer.test/t/tn_test/oauth/revoke",
+          "end_session_endpoint": "https://issuer.test/t/tn_test/oauth/logout",
+          "userinfo_endpoint": "https://issuer.test/t/tn_test/oauth/userinfo",
+          "jwks_uri": "https://issuer.test/t/tn_test/.well-known/jwks.json",
+          "response_types_supported": [
+            "code"
+          ],
+          "subject_types_supported": [
+            "public"
+          ],
+          "id_token_signing_alg_values_supported": [
+            "RS256",
+            "PS256",
+            "ES256"
+          ],
+          "grant_types_supported": [
+            "authorization_code",
+            "refresh_token"
+          ],
+          "code_challenge_methods_supported": [
+            "S256"
+          ],
+          "token_endpoint_auth_methods_supported": [
+            "client_secret_basic",
+            "client_secret_post",
+            "none"
+          ],
+          "authorization_response_iss_parameter_supported": true
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "url": "https://issuer.test/t/tn_test/.well-known/jwks.json"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "cache-control": "max-age=600"
+        },
+        "body": {
+          "keys": [
+            {
+              "kty": "RSA",
+              "n": "o9Yf8ehn0Q5sEV_Gs6_Q-AKtcao4zCKT729FIRhpRmLwpSUbTpGPxOr5iZHR0OQaHchVJdzNug3SVAmPinCTL7C8nD3PYt3bGmKkgJqua7YHD-9D3UrwYqzZy3Pl6M8KEaFZTZNMWKzg_X4UIbEgADX1DguqkvBEuz7OsesZKd_pLZ7Va3BQnO7j3d3-D2g_lEgwbMHowW6pcZqngD7_KSsFgwphUfDd_xj0ow8sQYK-FhrBB1AfzKAf9-_pINSVsnFLWfxo7tQlVE7EMUUFOn0X6hvTTNusieCxmwSF4qh6le6K66DqjzJnBt6LdGxBDz6lqmrLI-CoV1zFl7SapQ",
+              "e": "AQAB",
+              "kid": "rsa-rs256",
+              "alg": "RS256",
+              "use": "sig"
+            },
+            {
+              "kty": "RSA",
+              "n": "o9Yf8ehn0Q5sEV_Gs6_Q-AKtcao4zCKT729FIRhpRmLwpSUbTpGPxOr5iZHR0OQaHchVJdzNug3SVAmPinCTL7C8nD3PYt3bGmKkgJqua7YHD-9D3UrwYqzZy3Pl6M8KEaFZTZNMWKzg_X4UIbEgADX1DguqkvBEuz7OsesZKd_pLZ7Va3BQnO7j3d3-D2g_lEgwbMHowW6pcZqngD7_KSsFgwphUfDd_xj0ow8sQYK-FhrBB1AfzKAf9-_pINSVsnFLWfxo7tQlVE7EMUUFOn0X6hvTTNusieCxmwSF4qh6le6K66DqjzJnBt6LdGxBDz6lqmrLI-CoV1zFl7SapQ!!",
+              "e": "AQAB",
+              "kid": "n-other-character",
+              "alg": "RS256",
+              "use": "sig"
+            },
+            {
+              "kty": "RSA",
+              "n": "o9Yf8ehn0Q5sEV_Gs6_Q-AKtcao4zCKT729FIRhpRmLwpSUbTpGPxOr5iZHR0OQaHchVJdzNug3SVAmPinCTL7C8nD3PYt3bGmKkgJqua7YHD-9D3UrwYqzZy3Pl6M8KEaFZTZNMWKzg_X4UIbEgADX1DguqkvBEuz7OsesZKd_pLZ7Va3BQnO7j3d3-D2g_lEgwbMHowW6pcZqngD7_KSsFgwphUfDd_xj0ow8sQYK-FhrBB1AfzKAf9-_pINSVsnFLWfxo7tQlVE7EMUUFOn0X6hvTTNusieCxmwSF4qh6le6K66DqjzJnBt6LdGxBDz6lqmrLI-CoV1zFl7SapQ=",
+              "e": "AQAB",
+              "kid": "n-padding",
+              "alg": "RS256",
+              "use": "sig"
+            },
+            {
+              "kty": "RSA",
+              "n": "o9Yf8ehn0Q5sEV_Gs6_Q-AKtcao4zCKT729FIRhpRmLwpSUbTpGPxOr5iZHR0OQaHchVJdzNug3SVAmPinCTL7C8nD3PYt3bGmKkgJqua7YHD-9D3UrwYqzZy3Pl6M8KEaFZTZNMWKzg_X4UIbEgADX1DguqkvBEuz7OsesZKd_pLZ7Va3BQnO7j3d3-D2g_lEgwbMHowW6pcZqngD7_KSsFgwphUfDd_xj0ow8sQYK-FhrBB1AfzKAf9-_pINSVsnFLWfxo7tQlVE7EMUUFOn0X6hvTTNusieCxmwSF4qh6le6K66DqjzJnBt6LdGxBDz6lqmrLI-CoV1zFl7SapQ\n",
+              "e": "AQAB",
+              "kid": "n-newline",
+              "alg": "RS256",
+              "use": "sig"
+            },
+            {
+              "kty": "EC",
+              "x": "2SFHT-maeB4fsZgoIMJlGBnoDn9o8erCA2bqC6_S_TU!!",
+              "y": "mKS0LjBxdI4txuQfeA7duF5GzmWhyTZ4zdoN1HQGZ_0",
+              "crv": "P-256",
+              "kid": "x-other-character",
+              "alg": "ES256",
+              "use": "sig"
+            },
+            {
+              "kty": "EC",
+              "x": "2SFHT-maeB4fsZgoIMJlGBnoDn9o8erCA2bqC6_S_TU=",
+              "y": "mKS0LjBxdI4txuQfeA7duF5GzmWhyTZ4zdoN1HQGZ_0",
+              "crv": "P-256",
+              "kid": "x-padding",
+              "alg": "ES256",
+              "use": "sig"
+            },
+            {
+              "kty": "EC",
+              "x": "2SFHT-maeB4fsZgoIMJlGBnoDn9o8erCA2bqC6_S_TU\n",
+              "y": "mKS0LjBxdI4txuQfeA7duF5GzmWhyTZ4zdoN1HQGZ_0",
+              "crv": "P-256",
+              "kid": "x-newline",
+              "alg": "ES256",
+              "use": "sig"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
